@@ -1342,36 +1342,6 @@ func TestReservationRegister_IncompatibleDogsConflict(t *testing.T) {
 	assert.Contains(t, w.Body.String(), `"error":"dog_incompatible"`)
 }
 
-// TestReservationRegister_SexNeuteredIncompatibilityReturns409AndDetails
-// verifies that a *SexNeuteredConflictError returned by the use case
-// maps to a 409 response with the wire-level "sex_neutered_incompatibility"
-// error key and a Spanish details message that names the conflicting dogs.
-func TestReservationRegister_SexNeuteredIncompatibilityReturns409AndDetails(t *testing.T) {
-	t.Parallel()
-	incoming, err := domain.NewDog(7, "Toby", "Labrador", "ES-SNH-7", 24, domain.SexMale, 12.0, 1)
-	require.NoError(t, err)
-	blocking, err := domain.NewDog(5, "Max", "Husky", "ES-SNH-5", 24, domain.SexMale, 18.0, 99)
-	require.NoError(t, err)
-	stub := &stubReservationRegisterer{
-		fn: func(context.Context, reservationuc.RegisterReservationInput) (reservationuc.RegisterReservationOutput, error) {
-			return reservationuc.RegisterReservationOutput{}, &reservationuc.SexNeuteredConflictError{
-				IncomingDog:  incoming,
-				BlockingDogs: []*domain.Dog{blocking},
-			}
-		},
-	}
-	h := newReservationHandlerReg(stub)
-	c, w := setupAuthCtx(http.MethodPost, "/api/v1/users/1/reservations", validRegisterReservationBody(), withUserID(1))
-	c.Params = gin.Params{{Key: "user_id", Value: "1"}}
-
-	h.Register(c)
-
-	assert.Equal(t, http.StatusConflict, w.Code)
-	body := w.Body.String()
-	assert.Contains(t, body, `"error":"sex_neutered_incompatibility"`)
-	assert.Contains(t, body, `"details":"No se puede apuntar a Toby: coincide con Max (macho sin castrar)."`)
-}
-
 // TestReservationRegister_PendingReasonsIncludedInResponse verifies that
 // when the use case returns StatusPendingToConfirm with reasons, the
 // handler serialises them as Spanish strings inside the

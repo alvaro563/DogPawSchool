@@ -99,10 +99,11 @@ type RegisterReservationOutput struct {
 //  4. The pass must exist, be owned by UserID, not be exhausted,
 //     and not be expired.
 //  5. The candidate dog is checked against the dogs already holding
-//     a slot (confirmed or pending). An ABSOLUTA conflict blocks the
-//     booking; MEDIA/BAJA conflicts create the reservation in
+//     a slot (confirmed or pending). Sex/neutered male-male pairs and
+//     MEDIA/BAJA conflicts create the reservation in
 //     StatusPendingToConfirm, keeping the slot until an admin
-//     confirms or rejects it.
+//     confirms or rejects it; an ABSOLUTA conflict blocks the
+//     booking.
 //  6. One pass session is consumed (in memory) and a movement is
 //     appended to the audit log.
 //  7. The reservation is created.
@@ -259,21 +260,13 @@ func (uc *RegisterReservationUseCase) runInTx(ctx context.Context, input Registe
 		}
 
 		// 3b.i. Sex/neutered check. The rule is symmetric and applies
-		// only to male-male pairs. Two intact males BLOCK the booking;
-		// every other male-male combination (castrated+castrated,
-		// intact+castrated) escalates to StatusPendingToConfirm with a
-		// per-pair PendingReason. Female pairs are never affected.
+		// only to male-male pairs. Every combination (intact+intact,
+		// intact+castrated, castrated+castrated) escalates to
+		// StatusPendingToConfirm with a per-pair PendingReason — none
+		// blocks the booking. Female pairs are never affected.
 		sexNeuteredConflicts := make([]domain.SexNeuteredConflict, 0)
 		for _, other := range others {
 			sexNeuteredConflicts = append(sexNeuteredConflicts, dog.SexNeuteredConflictsWith(other)...)
-		}
-		if hasBlockingSexConflict(sexNeuteredConflicts) {
-			blocking := collectBlockingDogs(sexNeuteredConflicts, others)
-			return 0, domain.StatusConfirmed, nil, &SexNeuteredConflictError{
-				IncomingDog:  dog,
-				BlockingDogs: blocking,
-				Conflicts:    sexNeuteredConflicts,
-			}
 		}
 		for _, c := range sexNeuteredConflicts {
 			if c.Reason() != "" {
@@ -407,43 +400,4 @@ func hasAbsoluteConflict(conflicts []domain.CompatibilityConflict) bool {
 		}
 	}
 	return false
-}
-
-// hasBlockingSexConflict reports whether any sex/neutered conflict is
-// the blocking variety: two intact (non-castrated) males. Every other
-// male-male combination is non-blocking and surfaces via
-// StatusPendingToConfirm.
-func hasBlockingSexConflict(conflicts []domain.SexNeuteredConflict) bool {
-	for _, conflict := range conflicts {
-		if conflict.IsBlocker() {
-			return true
-		}
-	}
-	return false
-}
-
-// collectBlockingDogs returns the dog entities that participated in a
-// blocking sex/neutered conflict. Order matches the order of conflicts
-// (first occurrence of each dog wins, dedup by id). Always returns at
-// least one element when at least one blocking conflict exists.
-func collectBlockingDogs(conflicts []domain.SexNeuteredConflict, others []*domain.Dog) []*domain.Dog {
-	byID := make(map[int]*domain.Dog, len(others))
-	for _, o := range others {
-		byID[o.ID()] = o
-	}
-	out := make([]*domain.Dog, 0, len(conflicts))
-	seen := make(map[int]bool, len(conflicts))
-	for _, c := range conflicts {
-		if !c.IsBlocker() {
-			continue
-		}
-		if seen[c.ExistingDogID] {
-			continue
-		}
-		if d, ok := byID[c.ExistingDogID]; ok {
-			out = append(out, d)
-			seen[c.ExistingDogID] = true
-		}
-	}
-	return out
 }

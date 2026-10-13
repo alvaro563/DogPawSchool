@@ -1226,14 +1226,6 @@ func writeError(c *gin.Context, err error) {
 		})
 		return
 	}
-	var sexNeutErr *reservationuc.SexNeuteredConflictError
-	if errors.As(err, &sexNeutErr) {
-		c.JSON(http.StatusConflict, errorResponse{
-			Error:   "sex_neutered_incompatibility",
-			Details: formatSexNeuteredBlockingError(sexNeutErr),
-		})
-		return
-	}
 	if errors.Is(err, reservationuc.ErrInvalidPass) {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid_pass_id"})
 		return

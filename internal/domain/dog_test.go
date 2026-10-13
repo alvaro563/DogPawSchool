@@ -150,13 +150,12 @@ func TestDog_SexNeuteredConflictsWith(t *testing.T) {
 		return d
 	}
 
-	t.Run("male_intact_vs_male_intact_blocks", func(t *testing.T) {
+	t.Run("male_intact_vs_male_intact_pending", func(t *testing.T) {
 		a := mkDog(t, 1, domain.SexMale, false, "Toby")
 		b := mkDog(t, 2, domain.SexMale, false, "Max")
 		conflicts := a.SexNeuteredConflictsWith(b)
 		assert.Len(t, conflicts, 1)
 		assert.Equal(t, domain.ReasonIntactVsIntact, conflicts[0].Reason())
-		assert.True(t, conflicts[0].IsBlocker())
 	})
 
 	t.Run("male_intact_vs_male_castrated_pending", func(t *testing.T) {
@@ -165,7 +164,6 @@ func TestDog_SexNeuteredConflictsWith(t *testing.T) {
 		conflicts := a.SexNeuteredConflictsWith(b)
 		assert.Len(t, conflicts, 1)
 		assert.Equal(t, domain.ReasonIntactVsCastrated, conflicts[0].Reason())
-		assert.False(t, conflicts[0].IsBlocker())
 	})
 
 	t.Run("male_castrated_vs_male_intact_pending", func(t *testing.T) {
@@ -174,7 +172,6 @@ func TestDog_SexNeuteredConflictsWith(t *testing.T) {
 		conflicts := a.SexNeuteredConflictsWith(b)
 		assert.Len(t, conflicts, 1)
 		assert.Equal(t, domain.ReasonCastratedVsIntact, conflicts[0].Reason())
-		assert.False(t, conflicts[0].IsBlocker())
 	})
 
 	t.Run("male_castrated_vs_male_castrated_pending", func(t *testing.T) {
@@ -183,7 +180,6 @@ func TestDog_SexNeuteredConflictsWith(t *testing.T) {
 		conflicts := a.SexNeuteredConflictsWith(b)
 		assert.Len(t, conflicts, 1)
 		assert.Equal(t, domain.ReasonCastratedVsCastrated, conflicts[0].Reason())
-		assert.False(t, conflicts[0].IsBlocker())
 	})
 
 	t.Run("male_intact_vs_female_no_conflict", func(t *testing.T) {
@@ -208,7 +204,6 @@ func TestDog_SexNeuteredConflictsWith(t *testing.T) {
 		assert.Len(t, ab, 1)
 		assert.Len(t, ba, 1)
 		assert.Equal(t, ab[0].Reason(), ba[0].Reason())
-		assert.Equal(t, ab[0].IsBlocker(), ba[0].IsBlocker())
 	})
 
 	t.Run("nil_other_returns_empty", func(t *testing.T) {
@@ -226,7 +221,6 @@ func TestSexNeuteredConflict_ZeroValueHasNoReason(t *testing.T) {
 	t.Parallel()
 	var c domain.SexNeuteredConflict
 	assert.Equal(t, "", c.Reason())
-	assert.False(t, c.IsBlocker())
 }
 
 func TestDog_AddIncompatibility(t *testing.T) {

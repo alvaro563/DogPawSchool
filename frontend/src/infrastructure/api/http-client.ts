@@ -153,6 +153,14 @@ class HttpClient {
       } as ApiError;
     }
 
+    // 204 No Content (and 205) carry no body: response.json()
+    // would reject with a SyntaxError and make callers report a
+    // failure for what was a success — the "delete errored but it
+    // actually deleted" bug. Resolve as undefined instead.
+    if (response.status === 204 || response.status === 205) {
+      return undefined as T;
+    }
+
     return response.json() as Promise<T>;
   }
 

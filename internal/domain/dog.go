@@ -341,7 +341,7 @@ const ReasonHasSpecialCondition = "has_special_condition"
 // same Reason() is produced regardless of which dog is the "incoming"
 // one and which is the "existing" one, because the constraint is
 // unconditional on the pair. Callers should never depend on field
-// ordering for behavior, only on Reason() / IsBlocker().
+// ordering for behavior, only on Reason().
 type SexNeuteredConflict struct {
 	IncomingDogID    int
 	IncomingDogName  string
@@ -372,14 +372,6 @@ func (c SexNeuteredConflict) Reason() string {
 		return ReasonCastratedVsCastrated
 	}
 	return ""
-}
-
-// IsBlocker reports whether this conflict must reject the reservation
-// outright. The only blocking case under the current business rule is
-// two intact (non-castrated) males. Every other male-male combination
-// is "pending review".
-func (c SexNeuteredConflict) IsBlocker() bool {
-	return c.Reason() == ReasonIntactVsIntact
 }
 
 // AgeBracket derives the age category from ageInMonths.

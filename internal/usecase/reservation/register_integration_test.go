@@ -674,11 +674,13 @@ func seedIntegrationMaleDog(t *testing.T, userID int, name string, neutered, has
 
 func boolPtr(v bool) *bool { return &v }
 
-// TestSexNeutered_IntactVsIntactBlocksAndDoesNotConsumePass validates
-// end-to-end that two intact males in the same activity block the
-// registration, leave the DB without a new reservation row, and do not
-// consume one session from the candidate's pass.
-func TestSexNeutered_IntactVsIntactBlocksAndDoesNotConsumePass(t *testing.T) {
+// TestSexNeutered_IntactVsIntactCreatesPending validates end-to-end
+// that two intact males in the same activity land at
+// StatusPendingToConfirm (the policy no longer blocks the booking),
+// with the intact_vs_intact reason persisted in the audit trail, the
+// reservation row created, and one session consumed (the slot is
+// held until an admin decides).
+func TestSexNeutered_IntactVsIntactCreatesPending(t *testing.T) {
 	cleanTables(t, testDB)
 
 	now := integrationNow
@@ -695,24 +697,39 @@ func TestSexNeutered_IntactVsIntactBlocksAndDoesNotConsumePass(t *testing.T) {
 
 	uc := newIntegrationRegisterUC()
 	in := MustNewRegisterReservationInput(user.ID(), activity.ID(), candidate.ID(), candidatePass.ID(), func() time.Time { return now })
-	_, err := uc.Execute(context.Background(), in)
-	require.Error(t, err)
-	var sexErr *SexNeuteredConflictError
-	require.True(t, errors.As(err, &sexErr))
-	require.NotNil(t, sexErr.IncomingDog)
-	assert.Equal(t, candidate.ID(), sexErr.IncomingDog.ID())
-	require.Len(t, sexErr.BlockingDogs, 1)
-	assert.Equal(t, existing.ID(), sexErr.BlockingDogs[0].ID())
+	out, err := uc.Execute(context.Background(), in)
+	require.NoError(t, err)
+	require.Equal(t, domain.StatusPendingToConfirm, out.Status)
+	require.Len(t, out.PendingReasons, 1)
+	assert.Equal(t, SexNeuteredReasonPrefix+domain.ReasonIntactVsIntact, out.PendingReasons[0].Code)
+	assert.Equal(t, []int{candidate.ID(), existing.ID()}, out.PendingReasons[0].DogIDs)
 
-	// No second reservation was created.
+	// Reservation persisted in the DB with PENDING_TO_CONFIRM.
 	reservations, err := postgres.NewReservationRepository(testDB).ListByActivity(context.Background(), activity.ID())
 	require.NoError(t, err)
-	assert.Len(t, reservations, 1, "no reservation may be created when two intact males conflict")
+	assert.Len(t, reservations, 2)
+	var pending *domain.Reservation
+	for _, r := range reservations {
+		if r.DogID() == candidate.ID() {
+			pending = r
+		}
+	}
+	require.NotNil(t, pending)
+	assert.Equal(t, domain.StatusPendingToConfirm, pending.Status())
 
-	// Pass session must NOT have been consumed.
+	// Audit trail row persisted with the sex/neutered reason and the
+	// dog pair (candidate, existing) recorded in ordinal 0.
+	resRepo := postgres.NewReservationRepository(testDB)
+	reasons, err := resRepo.ListPendingReasonsByReservation(context.Background(), pending.ID())
+	require.NoError(t, err)
+	require.Len(t, reasons, 1, "the sex/neutered reason must land in the audit table")
+	assert.Equal(t, SexNeuteredReasonPrefix+domain.ReasonIntactVsIntact, reasons[0].Code)
+	assert.Equal(t, []int{candidate.ID(), existing.ID()}, reasons[0].DogIDs)
+
+	// One session consumed (slot held).
 	gotPass, err := postgres.NewPassRepository(testDB).GetByID(context.Background(), candidatePass.ID())
 	require.NoError(t, err)
-	assert.Equal(t, 10, gotPass.RemainingSessions())
+	assert.Equal(t, 9, gotPass.RemainingSessions())
 }
 
 // TestSexNeutered_IntactVsCastratedCreatesPending validates that a

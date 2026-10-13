@@ -894,31 +894,27 @@ func sexNeuteredFlowStubs(candidate, other *domain.Dog) (
 	return activityRepo, dogRepo, passRepo, reservationRepo
 }
 
-func TestRegisterReservationUseCase_SexNeutered_IntactVsIntact_Blocks(t *testing.T) {
+func TestRegisterReservationUseCase_SexNeutered_IntactVsIntact_Pending(t *testing.T) {
 	t.Parallel()
+	// Policy: two intact males no longer block the booking; the
+	// reservation is held at StatusPendingToConfirm with the
+	// intact_vs_intact reason so an admin decides.
 	candidate := newDogWithSex(t, 20, 1, domain.SexMale, false)
 	other := newDogWithSex(t, 21, 99, domain.SexMale, false)
 	activityRepo, dogRepo, passRepo, reservationRepo := sexNeuteredFlowStubs(candidate, other)
-	var createCalled, passUpdated bool
-	reservationRepo.create = func(context.Context, *domain.Reservation) (int, error) {
-		createCalled = true
-		return 0, nil
-	}
-	passRepo.update = func(_ context.Context, _ *domain.Pass, _ time.Time) error {
-		passUpdated = true
-		return nil
+	var captured domain.ReservationStatus
+	reservationRepo.create = func(_ context.Context, r *domain.Reservation) (int, error) {
+		captured = r.Status()
+		return 99, nil
 	}
 	uc := newRegisterUseCase(activityRepo, dogRepo, passRepo, reservationRepo, nil)
-	_, err := uc.Execute(context.Background(), validRegisterInput())
-	require.Error(t, err)
-	var sexErr *SexNeuteredConflictError
-	assert.True(t, errors.As(err, &sexErr), "expected SexNeuteredConflictError, got %T", err)
-	require.NotNil(t, sexErr.IncomingDog)
-	assert.Equal(t, 20, sexErr.IncomingDog.ID())
-	assert.Len(t, sexErr.BlockingDogs, 1)
-	assert.Equal(t, 21, sexErr.BlockingDogs[0].ID())
-	assert.False(t, createCalled, "no reservation may be created when an intact-vs-intact block fires")
-	assert.False(t, passUpdated, "the pass session must not be consumed")
+	out, err := uc.Execute(context.Background(), validRegisterInput())
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusPendingToConfirm, captured)
+	assert.Equal(t, domain.StatusPendingToConfirm, out.Status)
+	require.Len(t, out.PendingReasons, 1)
+	assert.Equal(t, SexNeuteredReasonPrefix+domain.ReasonIntactVsIntact, out.PendingReasons[0].Code)
+	assert.Equal(t, []int{20, 21}, out.PendingReasons[0].DogIDs)
 }
 
 func TestRegisterReservationUseCase_SexNeutered_IntactVsCastrated_Pending(t *testing.T) {
@@ -1014,28 +1010,31 @@ func TestRegisterReservationUseCase_SexNeutered_EmptyExisting_Confirmed(t *testi
 func TestRegisterReservationUseCase_SexNeutered_BidirectionalSymmetric(t *testing.T) {
 	t.Parallel()
 	// Two perspectives on the same pair (A,B) and (B,A) must produce
-	// the same Reason() and IsBlocker() result, because the rule is
+	// the same Reason() and the same Status, because the rule is
 	// unconditional on the pair. We verify by swapping which dog is
 	// the candidate and observing that the symmetric conflict produces
-	// the same Status.
+	// the same pending outcome.
 	dogA := newDogWithSex(t, 20, 1, domain.SexMale, false)
 	dogB := newDogWithSex(t, 21, 99, domain.SexMale, false)
 
-	t.Run("A_candidate_B_existing_blocks", func(t *testing.T) {
+	t.Run("A_candidate_B_existing_pending", func(t *testing.T) {
 		activityRepo, dogRepo, passRepo, reservationRepo := sexNeuteredFlowStubs(dogA, dogB)
-		reservationRepo.create = func(context.Context, *domain.Reservation) (int, error) {
-			t.Fatal("Create must not be called when two intact males block")
-			return 0, nil
+		var captured domain.ReservationStatus
+		reservationRepo.create = func(_ context.Context, r *domain.Reservation) (int, error) {
+			captured = r.Status()
+			return 99, nil
 		}
 		uc := newRegisterUseCase(activityRepo, dogRepo, passRepo, reservationRepo, nil)
-		_, err := uc.Execute(context.Background(), validRegisterInput())
-		var sexErr *SexNeuteredConflictError
-		require.Error(t, err)
-		require.True(t, errors.As(err, &sexErr))
-		assert.Equal(t, 21, sexErr.BlockingDogs[0].ID())
+		out, err := uc.Execute(context.Background(), validRegisterInput())
+		require.NoError(t, err)
+		assert.Equal(t, domain.StatusPendingToConfirm, captured)
+		assert.Equal(t, domain.StatusPendingToConfirm, out.Status)
+		require.Len(t, out.PendingReasons, 1)
+		assert.Equal(t, SexNeuteredReasonPrefix+domain.ReasonIntactVsIntact, out.PendingReasons[0].Code)
+		assert.Equal(t, []int{20, 21}, out.PendingReasons[0].DogIDs)
 	})
 
-	t.Run("B_candidate_A_existing_blocks", func(t *testing.T) {
+	t.Run("B_candidate_A_existing_pending", func(t *testing.T) {
 		// Swap: B is the candidate, A is the existing slot holder.
 		activityRepo := &stubActivityRepository{
 			getByID: func(context.Context, int) (*domain.Activity, error) {
@@ -1062,13 +1061,20 @@ func TestRegisterReservationUseCase_SexNeutered_BidirectionalSymmetric(t *testin
 				}, nil
 			},
 		}
+		var captured domain.ReservationStatus
+		reservationRepo.create = func(_ context.Context, r *domain.Reservation) (int, error) {
+			captured = r.Status()
+			return 99, nil
+		}
 		in := MustNewRegisterReservationInput(99, 10, 21, 30, func() time.Time { return fixedNow })
 		uc := newRegisterUseCase(activityRepo, dogRepo, passRepo, reservationRepo, nil)
-		_, err := uc.Execute(context.Background(), in)
-		var sexErr *SexNeuteredConflictError
-		require.Error(t, err)
-		require.True(t, errors.As(err, &sexErr))
-		assert.Equal(t, 20, sexErr.BlockingDogs[0].ID())
+		out, err := uc.Execute(context.Background(), in)
+		require.NoError(t, err)
+		assert.Equal(t, domain.StatusPendingToConfirm, captured)
+		assert.Equal(t, domain.StatusPendingToConfirm, out.Status)
+		require.Len(t, out.PendingReasons, 1)
+		assert.Equal(t, SexNeuteredReasonPrefix+domain.ReasonIntactVsIntact, out.PendingReasons[0].Code)
+		assert.Equal(t, []int{21, 20}, out.PendingReasons[0].DogIDs)
 	})
 }
 

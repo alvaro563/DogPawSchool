@@ -45,10 +45,8 @@ func formatPendingReason(r reservation.PendingReason, dogNames map[int]string) s
 		incoming, existing := pairNames(r.DogIDs, dogNames)
 		return fmt.Sprintf("%s queda pendiente: coincide con %s (macho sin castrar).", incoming, existing)
 	case domain.ReasonIntactVsIntact:
-		// Pending-but-blocker is also possible when the caller chose to
-		// surface this code in a non-blocking context. Use the same
-		// wording the blocker path uses, since the underlying issue is
-		// the same.
+		// Intact-vs-intact is a pending reason, not a blocker: no
+		// male-male combination vetoes the booking outright.
 		incoming, existing := pairNames(r.DogIDs, dogNames)
 		return fmt.Sprintf("%s queda pendiente: coincide con %s, ambos son machos sin castrar.", incoming, existing)
 	}
@@ -81,40 +79,4 @@ func nameOrID(dogIDs []int, dogNames map[int]string, index int) string {
 		}
 	}
 	return fmt.Sprintf("el perro #%d", id)
-}
-
-// formatSexNeuteredBlockingError produces the user-facing Spanish
-// message returned to clients when a reservation is rejected because
-// two intact males would end up in the same activity. The output is
-// a single human-readable sentence aggregating every blocker pair.
-func formatSexNeuteredBlockingError(err *reservation.SexNeuteredConflictError) string {
-	if err == nil || err.IncomingDog == nil {
-		return "No se puede apuntar: hay incompatibilidad de sexo/castración."
-	}
-	names := make([]string, 0, len(err.BlockingDogs))
-	for _, d := range err.BlockingDogs {
-		names = append(names, d.Name())
-	}
-	if len(names) == 0 {
-		return fmt.Sprintf("No se puede apuntar a %s: coincide con uno o más machos sin castrar en la actividad.", err.IncomingDog.Name())
-	}
-	if len(names) == 1 {
-		return fmt.Sprintf("No se puede apuntar a %s: coincide con %s (macho sin castrar).", err.IncomingDog.Name(), names[0])
-	}
-	return fmt.Sprintf("No se puede apuntar a %s: coincide con %s (machos sin castrar).",
-		err.IncomingDog.Name(), joinNames(names))
-}
-
-// joinNames joins a small list of names with commas and "y" before
-// the last element (Spanish-style: "A, B y C").
-func joinNames(names []string) string {
-	switch len(names) {
-	case 0:
-		return ""
-	case 1:
-		return names[0]
-	case 2:
-		return names[0] + " y " + names[1]
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " y " + names[len(names)-1]
 }

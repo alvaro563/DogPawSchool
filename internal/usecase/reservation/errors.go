@@ -209,28 +209,3 @@ type IncompatibleDogsError struct {
 func (e *IncompatibleDogsError) Error() string {
 	return fmt.Sprintf("incompatible dogs: %d conflict(s)", len(e.Conflicts))
 }
-
-// SexNeuteredConflictError is returned by RegisterReservationUseCase
-// when the candidate dog is a non-castrated male and one or more
-// other non-castrated males are already holding a slot in the activity.
-// Only the *blocking* sex/neutered conflicts are aggregated here —
-// pending (non-blocking) cases are surfaced as StatusPendingToConfirm
-// in the reservation itself, not as an error.
-//
-// The struct carries only stable domain data (the incoming dog and the
-// list of dogs blocking the booking). Translating these into a
-// user-facing message is the handler layer's responsibility — the
-// domain and use case layers are language-neutral.
-type SexNeuteredConflictError struct {
-	IncomingDog  *domain.Dog
-	BlockingDogs []*domain.Dog
-	Conflicts    []domain.SexNeuteredConflict
-}
-
-func (e *SexNeuteredConflictError) Error() string {
-	if e == nil || e.IncomingDog == nil {
-		return "sex_neutered_conflict: incoming dog is nil"
-	}
-	return fmt.Sprintf("sex_neutered_conflict: %s blocked by %d intact male(s)",
-		e.IncomingDog.Name(), len(e.BlockingDogs))
-}
