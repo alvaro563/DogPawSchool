@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Ticket, User, Check, X } from 'lucide-react';
-import { fetchAllPasses, fetchPassesByPaid, setPassPaid } from '@/infrastructure/repositories/pass-repository.impl';
+import { Ticket, User, Check, X, Plus, Minus } from 'lucide-react';
+import {
+  fetchAllPasses,
+  fetchPassesByPaid,
+  setPassPaid,
+  adjustPassSessions,
+} from '@/infrastructure/repositories/pass-repository.impl';
 import { fetchAllUsers } from '@/infrastructure/repositories/user-repository.impl';
 import { LoadingSpinner } from '@/components/shared/loading-spinner';
 import { useToast } from '@/features/ui/hooks/toast-context';
@@ -57,6 +62,23 @@ export function PassesManagementPage() {
     },
     onError: (err: unknown) => {
       toast.error('Error al actualizar el bono', parseError(err, 'Inténtalo de nuevo.'));
+    },
+  });
+
+  const adjustSessionsMutation = useMutation({
+    mutationFn: async ({ id, delta }: { id: number; delta: number }) => {
+      const updated = await adjustPassSessions(id, delta);
+      return { updated, delta };
+    },
+    onSuccess: ({ updated, delta }) => {
+      queryClient.invalidateQueries({ queryKey: ['passes'] });
+      toast.success(
+        delta > 0 ? 'Sesión añadida' : 'Sesión retirada',
+        `${updated.remaining_sessions}/${updated.num_of_sessions} sesiones restantes.`,
+      );
+    },
+    onError: (err: unknown) => {
+      toast.error('Error al ajustar las sesiones', parseError(err, 'Inténtalo de nuevo.'));
     },
   });
 
@@ -125,7 +147,7 @@ export function PassesManagementPage() {
           {activePasses.length > 0 && (
             <section>
               <div className="space-y-2">
-                {activePasses.map((p) => renderPass(p, ownerMap, togglePaidMutation))}
+                {activePasses.map((p) => renderPass(p, ownerMap, togglePaidMutation, adjustSessionsMutation))}
               </div>
             </section>
           )}
@@ -136,7 +158,7 @@ export function PassesManagementPage() {
                 Bonos finalizados
               </h2>
               <div className="space-y-2">
-                {finishedPasses.map((p) => renderPass(p, ownerMap, togglePaidMutation))}
+                {finishedPasses.map((p) => renderPass(p, ownerMap, togglePaidMutation, adjustSessionsMutation))}
               </div>
             </section>
           )}
@@ -154,6 +176,10 @@ function renderPass(
   p: Pass,
   ownerMap: Map<number, string>,
   togglePaidMutation: { mutate: (p: Pass) => void; isPending: boolean },
+  adjustSessionsMutation: {
+    mutate: (vars: { id: number; delta: number }) => void;
+    isPending: boolean;
+  },
 ) {
   const pct = Math.round((p.remaining_sessions / p.num_of_sessions) * 100);
   const isExpired = !!p.expires_at && new Date(p.expires_at) < new Date();
@@ -187,7 +213,29 @@ function renderPass(
           <div className="h-2 w-16 overflow-hidden rounded-full bg-muted">
             <div className={`h-full rounded-full ${pct > 50 ? 'bg-sky-500' : pct > 20 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${pct}%` }} />
           </div>
-          <span className="text-xs tabular-nums text-muted-foreground">{p.remaining_sessions}/{p.num_of_sessions}</span>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => adjustSessionsMutation.mutate({ id: p.id, delta: -1 })}
+              disabled={adjustSessionsMutation.isPending || p.remaining_sessions <= 0}
+              className="inline-flex h-5 w-5 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              title="Restar una sesión"
+              aria-label="Restar una sesión"
+            >
+              <Minus className="h-3 w-3" />
+            </button>
+            <span className="text-xs tabular-nums text-muted-foreground">{p.remaining_sessions}/{p.num_of_sessions}</span>
+            <button
+              type="button"
+              onClick={() => adjustSessionsMutation.mutate({ id: p.id, delta: 1 })}
+              disabled={adjustSessionsMutation.isPending || p.remaining_sessions >= p.num_of_sessions}
+              className="inline-flex h-5 w-5 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              title="Sumar una sesión"
+              aria-label="Sumar una sesión"
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </div>
         </div>
         <span className="text-xs text-muted-foreground">{formatPrice(p.price)}</span>
         <button

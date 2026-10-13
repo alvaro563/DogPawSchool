@@ -40,14 +40,19 @@ type PassPaidSetter interface {
 	Execute(ctx context.Context, input passuc.SetPassPaidInput) (passuc.SetPassPaidOutput, error)
 }
 
+type PassSessionsAdjuster interface {
+	Execute(ctx context.Context, input passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error)
+}
+
 type PassHandler struct {
-	register     PassRegisterer
-	modify       PassModifier
-	getter       PassGetter
-	lister       PassLister
-	byUserLister PassByUserLister
-	byPaidLister PassByPaidLister
-	paidSetter   PassPaidSetter
+	register        PassRegisterer
+	modify          PassModifier
+	getter          PassGetter
+	lister          PassLister
+	byUserLister    PassByUserLister
+	byPaidLister    PassByPaidLister
+	paidSetter      PassPaidSetter
+	sessionAdjuster PassSessionsAdjuster
 }
 
 func NewPassHandler(
@@ -58,15 +63,17 @@ func NewPassHandler(
 	byUserLister PassByUserLister,
 	byPaidLister PassByPaidLister,
 	paidSetter PassPaidSetter,
+	sessionAdjuster PassSessionsAdjuster,
 ) *PassHandler {
 	return &PassHandler{
-		register:     register,
-		modify:       modify,
-		getter:       getter,
-		lister:       lister,
-		byUserLister: byUserLister,
-		byPaidLister: byPaidLister,
-		paidSetter:   paidSetter,
+		register:        register,
+		modify:          modify,
+		getter:          getter,
+		lister:          lister,
+		byUserLister:    byUserLister,
+		byPaidLister:    byPaidLister,
+		paidSetter:      paidSetter,
+		sessionAdjuster: sessionAdjuster,
 	}
 }
 
@@ -120,8 +127,9 @@ func (h *PassHandler) Register(c *gin.Context) {
 // @Description  Partially updates a pass. Only price, pass_type, and
 // @Description  expires_at are editable. num_of_sessions,
 // @Description  remaining_sessions, user_id, and created_at are
-// @Description  immutable to preserve the audit-log invariant. An
-// @Description  empty body is a no-op.
+// @Description  immutable to preserve the audit-log invariant (use
+// @Description  PATCH /passes/{id}/sessions to move
+// @Description  remaining_sessions). An empty body is a no-op.
 // @Tags         passes
 // @Accept       json
 // @Produce      json
@@ -331,6 +339,44 @@ func (h *PassHandler) SetPaid(c *gin.Context) {
 	c.JSON(http.StatusOK, toPassDTO(output.Pass))
 }
 
+// AdjustSessions godoc
+// @Summary      Manually adjust a pass's remaining sessions (admin only)
+// @Description  Moves remaining_sessions by delta (e.g. 1 to grant a session, -1 to take one away) and appends an audit movement. The resulting counter must stay within 0..num_of_sessions. Body is {"delta": 1}. Returns the updated pass.
+// @Tags         passes
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                         true   "Pass ID"
+// @Param        body  body      adjustPassSessionsRequest   true   "Adjustment to apply"
+// @Success      200   {object}  passResponse                "Pass updated"
+// @Failure      400   {object}  errorResponse               "Invalid id, body, delta, or out-of-range counter"
+// @Failure      404   {object}  errorResponse               "Pass not found"
+// @Failure      500   {object}  errorResponse               "Internal server error"
+// @Security     BearerAuth
+// @Router       /api/v1/passes/{id}/sessions [patch]
+func (h *PassHandler) AdjustSessions(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: "validation", Field: "id"})
+		return
+	}
+	var request adjustPassSessionsRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid_request", Details: err.Error()})
+		return
+	}
+	in, err := passuc.NewAdjustPassSessionsInput(id, request.Delta)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	output, err := h.sessionAdjuster.Execute(c.Request.Context(), in)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toPassDTO(output.Pass))
+}
+
 type registerPassRequest struct {
 	NumOfSessions int        `json:"num_of_sessions" example:"10"`
 	Price         int        `json:"price"           example:"12000"`
@@ -353,6 +399,10 @@ type modifyPassRequest struct {
 // meaningful: true means "mark as paid", false means "unmark".
 type setPassPaidRequest struct {
 	IsPaid bool `json:"is_paid" example:"true"`
+}
+
+type adjustPassSessionsRequest struct {
+	Delta int `json:"delta" example:"1"`
 }
 
 // listPassesResponse is the wire format shared by List and

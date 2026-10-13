@@ -229,7 +229,8 @@ func buildAuthTestRouter(db *sql.DB) *gin.Engine {
 	listByUserPassUC := passuc.NewListByUserPassesUseCase(passRepo)
 	listByPaidPassUC := passuc.NewListByPaidPassesUseCase(passRepo)
 	setPaidPassUC := passuc.NewSetPassPaidUseCase(passRepo)
-	passH := NewPassHandler(registerPassUC, modifyPassUC, getPassUC, listAllPassUC, listByUserPassUC, listByPaidPassUC, setPaidPassUC)
+	adjustPassSessionsUC := passuc.NewAdjustPassSessionsUseCase(passRepo)
+	passH := NewPassHandler(registerPassUC, modifyPassUC, getPassUC, listAllPassUC, listByUserPassUC, listByPaidPassUC, setPaidPassUC, adjustPassSessionsUC)
 
 	registerReservationUC := reservationuc.NewRegisterReservationUseCase(
 		transactor, activityRepo, dogRepo, passRepo, reservationRepo,

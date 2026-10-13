@@ -201,6 +201,83 @@ func TestPass_CanRefund_RefundSession(t *testing.T) {
 	})
 }
 
+func TestPass_AdjustSessions(t *testing.T) {
+	t.Parallel()
+
+	t.Run("decrement_by_one", func(t *testing.T) {
+		p := newTestPass(t)
+		mov, err := p.AdjustSessions(-1, "ajuste manual", fixedNow)
+		assert.NoError(t, err)
+		assert.Equal(t, -1, mov.Amount())
+		assert.Equal(t, "ajuste manual", mov.Reason())
+		assert.Equal(t, fixedNow, mov.CreatedAt())
+		assert.Equal(t, 9, p.RemainingSessions())
+		assert.Len(t, p.PendingMovements(), 1)
+	})
+
+	t.Run("increment_restores_session", func(t *testing.T) {
+		p := newTestPass(t)
+		_, _ = p.ConsumeSession("consume", fixedNow)
+		mov, err := p.AdjustSessions(1, "ajuste manual", fixedNow)
+		assert.NoError(t, err)
+		assert.Equal(t, 1, mov.Amount())
+		assert.Equal(t, 10, p.RemainingSessions())
+		assert.Len(t, p.PendingMovements(), 2)
+	})
+
+	t.Run("below_zero_returns_error", func(t *testing.T) {
+		p := newTestPass(t)
+		_, err := p.AdjustSessions(-11, "ajuste manual", fixedNow)
+		assert.Error(t, err)
+		var verr *domain.PassValidationError
+		assert.ErrorAs(t, err, &verr)
+		assert.Equal(t, "remaining_sessions", verr.Field)
+		assert.Equal(t, 10, p.RemainingSessions())
+		assert.Empty(t, p.PendingMovements())
+	})
+
+	t.Run("above_total_returns_error", func(t *testing.T) {
+		p := newTestPass(t)
+		_, err := p.AdjustSessions(1, "ajuste manual", fixedNow)
+		assert.Error(t, err)
+		var verr *domain.PassValidationError
+		assert.ErrorAs(t, err, &verr)
+		assert.Equal(t, "remaining_sessions", verr.Field)
+		assert.Equal(t, 10, p.RemainingSessions())
+		assert.Empty(t, p.PendingMovements())
+	})
+
+	t.Run("zero_delta_returns_error", func(t *testing.T) {
+		p := newTestPass(t)
+		_, err := p.AdjustSessions(0, "ajuste manual", fixedNow)
+		assert.Error(t, err)
+		var verr *domain.PassValidationError
+		assert.ErrorAs(t, err, &verr)
+		assert.Equal(t, "delta", verr.Field)
+		assert.Empty(t, p.PendingMovements())
+	})
+
+	t.Run("empty_reason_returns_error", func(t *testing.T) {
+		p := newTestPass(t)
+		_, err := p.AdjustSessions(1, "", fixedNow)
+		assert.Error(t, err)
+		assert.Empty(t, p.PendingMovements())
+	})
+
+	t.Run("works_on_expired_pass_admin_override", func(t *testing.T) {
+		creationTime := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+		expiry := time.Date(2020, 12, 31, 0, 0, 0, 0, time.UTC)
+		now := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC) // after expiry
+		p := domain.MustNewPass(1, 10, 10, 100, domain.PassGeneric, 1, creationTime, creationTime, &expiry, false)
+		assert.True(t, p.IsExpired(now))
+		_, _ = p.ConsumeSession("consume", creationTime)
+		mov, err := p.AdjustSessions(1, "ajuste manual", now)
+		assert.NoError(t, err, "AdjustSessions should NOT check IsExpired (admin override)")
+		assert.Equal(t, 1, mov.Amount())
+		assert.Equal(t, 10, p.RemainingSessions())
+	})
+}
+
 func TestNewPassMovement(t *testing.T) {
 	t.Parallel()
 	now := fixedNow

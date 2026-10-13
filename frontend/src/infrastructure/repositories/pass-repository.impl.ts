@@ -30,6 +30,10 @@ export async function setPassPaid(id: number, isPaid: boolean): Promise<Pass> {
   return apiClient.patch<Pass>(`/passes/${id}/paid`, { is_paid: isPaid });
 }
 
+export async function adjustPassSessions(id: number, delta: number): Promise<Pass> {
+  return apiClient.patch<Pass>(`/passes/${id}/sessions`, { delta });
+}
+
 export async function createPass(
   userId: number,
   body: CreatePassRequest,

@@ -133,6 +133,12 @@ definitions:
           $ref: '#/definitions/handler.activityRosterEntryDTO'
         type: array
     type: object
+  handler.adjustPassSessionsRequest:
+    properties:
+      delta:
+        example: 1
+        type: integer
+    type: object
   handler.attendanceEntryDTO:
     properties:
       activity_date:
@@ -2699,8 +2705,9 @@ paths:
         Partially updates a pass. Only price, pass_type, and
         expires_at are editable. num_of_sessions,
         remaining_sessions, user_id, and created_at are
-        immutable to preserve the audit-log invariant. An
-        empty body is a no-op.
+        immutable to preserve the audit-log invariant (use
+        PATCH /passes/{id}/sessions to move
+        remaining_sessions). An empty body is a no-op.
       parameters:
       - description: Pass ID
         in: path
@@ -2819,6 +2826,50 @@ paths:
       summary: List a pass's reservations
       tags:
       - reservations
+  /api/v1/passes/{id}/sessions:
+    patch:
+      consumes:
+      - application/json
+      description: 'Moves remaining_sessions by delta (e.g. 1 to grant a session,
+        -1 to take one away) and appends an audit movement. The resulting counter
+        must stay within 0..num_of_sessions. Body is {"delta": 1}. Returns the updated
+        pass.'
+      parameters:
+      - description: Pass ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Adjustment to apply
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.adjustPassSessionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Pass updated
+          schema:
+            $ref: '#/definitions/handler.passResponse'
+        "400":
+          description: Invalid id, body, delta, or out-of-range counter
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: Pass not found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Manually adjust a pass's remaining sessions (admin only)
+      tags:
+      - passes
   /api/v1/passes/is_paid/{value}:
     get:
       description: Returns a paginated list of passes whose is_paid flag matches the

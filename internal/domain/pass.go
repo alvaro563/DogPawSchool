@@ -310,6 +310,41 @@ func (pass *Pass) RefundSession(reason string, now time.Time) (PassMovement, err
 	return movement, nil
 }
 
+// AdjustSessions moves remainingSessions by delta (positive or
+// negative) and appends a movement (amount=delta) to the audit log.
+// Returns the created movement. This is the sanctioned way for an
+// administrator to change the counter by hand (e.g., a courtesy
+// adjustment for a client): the counter and the pass_movements log
+// can never drift because both change together in the same
+// repository transaction.
+//
+// Errors if delta is zero, if the resulting counter would fall
+// below zero or exceed numOfSessions, or if reason is empty. Unlike
+// ConsumeSession, expiry is irrelevant: an admin may restore
+// sessions on an expired pass, mirroring the RefundSession
+// admin-override policy.
+func (pass *Pass) AdjustSessions(delta int, reason string, now time.Time) (PassMovement, error) {
+	if delta == 0 {
+		return PassMovement{}, &PassValidationError{Field: "delta"}
+	}
+	if reason == "" {
+		return PassMovement{}, fmt.Errorf("pass: reason must not be empty")
+	}
+	adjusted := pass.remainingSessions + delta
+	if adjusted < 0 || adjusted > pass.numOfSessions {
+		return PassMovement{}, &PassValidationError{Field: "remaining_sessions"}
+	}
+	movement := PassMovement{
+		passID:    pass.id,
+		amount:    delta,
+		reason:    reason,
+		createdAt: now,
+	}
+	pass.pendingMovements = append(pass.pendingMovements, movement)
+	pass.remainingSessions = adjusted
+	return movement, nil
+}
+
 // PassRepository is the persistence contract for Pass (and its
 // PassMovement children). Implemented by
 // internal/repository/postgres.

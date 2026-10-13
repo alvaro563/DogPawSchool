@@ -2461,7 +2461,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Partially updates a pass. Only price, pass_type, and\nexpires_at are editable. num_of_sessions,\nremaining_sessions, user_id, and created_at are\nimmutable to preserve the audit-log invariant. An\nempty body is a no-op.",
+                "description": "Partially updates a pass. Only price, pass_type, and\nexpires_at are editable. num_of_sessions,\nremaining_sessions, user_id, and created_at are\nimmutable to preserve the audit-log invariant (use\nPATCH /passes/{id}/sessions to move\nremaining_sessions). An empty body is a no-op.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2633,6 +2633,70 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/passes/{id}/sessions": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves remaining_sessions by delta (e.g. 1 to grant a session, -1 to take one away) and appends an audit movement. The resulting counter must stay within 0..num_of_sessions. Body is {\"delta\": 1}. Returns the updated pass.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "passes"
+                ],
+                "summary": "Manually adjust a pass's remaining sessions (admin only)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Pass ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Adjustment to apply",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.adjustPassSessionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Pass updated",
+                        "schema": {
+                            "$ref": "#/definitions/handler.passResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid id, body, delta, or out-of-range counter",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Pass not found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "schema": {
                             "$ref": "#/definitions/handler.errorResponse"
                         }
@@ -4355,6 +4419,15 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/handler.activityRosterEntryDTO"
                     }
+                }
+            }
+        },
+        "handler.adjustPassSessionsRequest": {
+            "type": "object",
+            "properties": {
+                "delta": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },

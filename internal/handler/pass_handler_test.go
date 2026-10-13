@@ -64,36 +64,41 @@ func newPassHandler(
 	byUserLister PassByUserLister,
 	byPaidLister PassByPaidLister,
 	paidSetter PassPaidSetter,
+	sessionAdjuster PassSessionsAdjuster,
 ) *PassHandler {
-	return NewPassHandler(reg, mod, getter, lister, byUserLister, byPaidLister, paidSetter)
+	return NewPassHandler(reg, mod, getter, lister, byUserLister, byPaidLister, paidSetter, sessionAdjuster)
 }
 
 func newPassHandlerReg(reg PassRegisterer) *PassHandler {
-	return newPassHandler(reg, nil, nil, nil, nil, nil, nil)
+	return newPassHandler(reg, nil, nil, nil, nil, nil, nil, nil)
 }
 
 func newPassHandlerMod(mod PassModifier) *PassHandler {
-	return newPassHandler(nil, mod, nil, nil, nil, nil, nil)
+	return newPassHandler(nil, mod, nil, nil, nil, nil, nil, nil)
 }
 
 func newPassHandlerGet(getter PassGetter) *PassHandler {
-	return newPassHandler(nil, nil, getter, nil, nil, nil, nil)
+	return newPassHandler(nil, nil, getter, nil, nil, nil, nil, nil)
 }
 
 func newPassHandlerLst(lister PassLister) *PassHandler {
-	return newPassHandler(nil, nil, nil, lister, nil, nil, nil)
+	return newPassHandler(nil, nil, nil, lister, nil, nil, nil, nil)
 }
 
 func newPassHandlerByUser(byUserLister PassByUserLister) *PassHandler {
-	return newPassHandler(nil, nil, nil, nil, byUserLister, nil, nil)
+	return newPassHandler(nil, nil, nil, nil, byUserLister, nil, nil, nil)
 }
 
 func newPassHandlerByPaid(byPaidLister PassByPaidLister) *PassHandler {
-	return newPassHandler(nil, nil, nil, nil, nil, byPaidLister, nil)
+	return newPassHandler(nil, nil, nil, nil, nil, byPaidLister, nil, nil)
 }
 
 func newPassHandlerSetPaid(paidSetter PassPaidSetter) *PassHandler {
-	return newPassHandler(nil, nil, nil, nil, nil, nil, paidSetter)
+	return newPassHandler(nil, nil, nil, nil, nil, nil, paidSetter, nil)
+}
+
+func newPassHandlerAdjust(sessionAdjuster PassSessionsAdjuster) *PassHandler {
+	return newPassHandler(nil, nil, nil, nil, nil, nil, nil, sessionAdjuster)
 }
 
 func validRegisterPassBody() string {
@@ -785,5 +790,140 @@ func TestPassSetPaid_InternalError(t *testing.T) {
 	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/paid", `{"is_paid":true}`)
 	c.Params = gin.Params{{Key: "id", Value: "1"}}
 	h.SetPaid(c)
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// ============================================================================
+// AdjustSessions tests
+// ============================================================================
+
+type stubPassSessionsAdjuster struct {
+	fn func(ctx context.Context, in passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error)
+}
+
+func (s *stubPassSessionsAdjuster) Execute(ctx context.Context, in passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+	return s.fn(ctx, in)
+}
+
+func TestPassAdjustSessions_Success_Grant(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
+	updated := domain.MustNewPass(1, 10, 8, 100, domain.PassGeneric, 1, now, now, nil, false)
+	stub := &stubPassSessionsAdjuster{fn: func(ctx context.Context, in passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+		assert.Equal(t, 1, in.ID())
+		assert.Equal(t, 1, in.Delta())
+		return passuc.AdjustPassSessionsOutput{Pass: updated}, nil
+	}}
+	h := newPassHandlerAdjust(stub)
+	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/sessions", `{"delta":1}`)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	h.AdjustSessions(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	var body passResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, 8, body.RemainingSessions)
+}
+
+func TestPassAdjustSessions_Success_TakeAway(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
+	updated := domain.MustNewPass(1, 10, 6, 100, domain.PassGeneric, 1, now, now, nil, false)
+	stub := &stubPassSessionsAdjuster{fn: func(ctx context.Context, in passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+		assert.Equal(t, -1, in.Delta())
+		return passuc.AdjustPassSessionsOutput{Pass: updated}, nil
+	}}
+	h := newPassHandlerAdjust(stub)
+	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/sessions", `{"delta":-1}`)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	h.AdjustSessions(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	var body passResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, 6, body.RemainingSessions)
+}
+
+func TestPassAdjustSessions_InvalidID(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		pathID string
+	}{
+		{"non_integer", "abc"},
+		{"zero", "0"},
+		{"negative", "-5"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newPassHandlerAdjust(&stubPassSessionsAdjuster{fn: func(context.Context, passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+				t.Fatal("use case should not be invoked for invalid id")
+				return passuc.AdjustPassSessionsOutput{}, nil
+			}})
+			c, w := setupCtx(http.MethodPatch, "/api/v1/passes/"+tt.pathID+"/sessions", `{"delta":1}`)
+			c.Params = gin.Params{{Key: "id", Value: tt.pathID}}
+			h.AdjustSessions(c)
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Contains(t, w.Body.String(), `"field":"id"`)
+		})
+	}
+}
+
+func TestPassAdjustSessions_InvalidJSON(t *testing.T) {
+	t.Parallel()
+	h := newPassHandlerAdjust(&stubPassSessionsAdjuster{fn: func(context.Context, passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+		t.Fatal("use case should not be invoked for invalid JSON")
+		return passuc.AdjustPassSessionsOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/sessions", "not json")
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	h.AdjustSessions(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "invalid_request")
+}
+
+func TestPassAdjustSessions_ZeroDelta(t *testing.T) {
+	t.Parallel()
+	h := newPassHandlerAdjust(&stubPassSessionsAdjuster{fn: func(context.Context, passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+		t.Fatal("use case should not be invoked for a zero delta")
+		return passuc.AdjustPassSessionsOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/sessions", `{}`)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	h.AdjustSessions(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"field":"delta"`)
+}
+
+func TestPassAdjustSessions_RangeValidation(t *testing.T) {
+	t.Parallel()
+	h := newPassHandlerAdjust(&stubPassSessionsAdjuster{fn: func(context.Context, passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+		return passuc.AdjustPassSessionsOutput{}, &passuc.ValidationError{Field: "remaining_sessions"}
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/sessions", `{"delta":-1}`)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	h.AdjustSessions(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"field":"remaining_sessions"`)
+}
+
+func TestPassAdjustSessions_NotFound(t *testing.T) {
+	t.Parallel()
+	h := newPassHandlerAdjust(&stubPassSessionsAdjuster{fn: func(context.Context, passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+		return passuc.AdjustPassSessionsOutput{}, passuc.ErrNotFound
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/sessions", `{"delta":1}`)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	h.AdjustSessions(c)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Contains(t, w.Body.String(), `"error":"not_found"`)
+}
+
+func TestPassAdjustSessions_InternalError(t *testing.T) {
+	t.Parallel()
+	h := newPassHandlerAdjust(&stubPassSessionsAdjuster{fn: func(context.Context, passuc.AdjustPassSessionsInput) (passuc.AdjustPassSessionsOutput, error) {
+		return passuc.AdjustPassSessionsOutput{}, errors.New("db down")
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/passes/1/sessions", `{"delta":1}`)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	h.AdjustSessions(c)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
