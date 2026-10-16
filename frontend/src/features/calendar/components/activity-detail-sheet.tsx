@@ -1,12 +1,12 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Clock, Users, AlertCircle, CheckCircle2, Shield, Ruler } from 'lucide-react';
+import { MapPin, Clock, Users, AlertCircle, CheckCircle2, Shield, Ruler, Dog, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useToast } from '@/features/ui/hooks/toast-context';
 import { fetchDogsByOwner, fetchAllActiveDogs } from '@/infrastructure/repositories/dog-repository.impl';
 import { fetchPassesByUser, fetchAllPasses } from '@/infrastructure/repositories/pass-repository.impl';
 import { fetchAllUsers } from '@/infrastructure/repositories/user-repository.impl';
-import { createReservation, createAdminReservation } from '@/infrastructure/repositories/reservation-repository.impl';
+import { createReservation, createAdminReservation, fetchActivityRoster } from '@/infrastructure/repositories/reservation-repository.impl';
 import { formatActivityTime } from '@/features/calendar/hooks/use-calendar';
 import { LoadingSpinner } from '@/components/shared/loading-spinner';
 import { Button } from '@/components/ui/button';
@@ -70,6 +70,17 @@ export function ActivityDetailSheet({
     queryKey: ['users'],
     queryFn: fetchAllUsers,
     enabled: open && isAdmin,
+  });
+
+  // Admin-only roster: which dogs are enrolled in this activity.
+  // Shares the ['activity-roster'] key with activity-detail-page so
+  // both surfaces read from the same cache and a booking made from
+  // this sheet shows up there (and vice versa) without an extra
+  // refetch.
+  const { data: roster, isLoading: rosterLoading } = useQuery({
+    queryKey: ['activity-roster', activity?.id],
+    queryFn: () => fetchActivityRoster(activity!.id),
+    enabled: open && isAdmin && !!activity,
   });
 
   const ownerMap = useMemo(() => {
@@ -140,6 +151,10 @@ export function ActivityDetailSheet({
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
       queryClient.invalidateQueries({ queryKey: ['passes'] });
       queryClient.invalidateQueries({ queryKey: ['dogs'] });
+      // Generic prefix: the roster key holds the activity id (number
+      // vs string), so invalidate by root to cover this sheet's
+      // booking AND keep activity-detail-page in sync.
+      queryClient.invalidateQueries({ queryKey: ['activity-roster'] });
       if (isAdmin) {
         queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       }
@@ -254,6 +269,70 @@ export function ActivityDetailSheet({
                 </span>
               </div>
             </div>
+
+            {/* Admin-only roster of enrolled dogs (confirmed + pending) */}
+            {isAdmin && (
+              <div className="mt-6">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-sm font-semibold">Perros apuntados</p>
+                  {!rosterLoading && roster && (
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                      {roster.confirmed.length + roster.pending.length}
+                    </span>
+                  )}
+                </div>
+                {rosterLoading ? (
+                  <LoadingSpinner size="sm" />
+                ) : !roster || (roster.confirmed.length === 0 && roster.pending.length === 0) ? (
+                  <div className="rounded-xl border border-dashed border-border p-4 text-center">
+                    <p className="text-sm text-muted-foreground">Sin apuntados todavía.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {roster.confirmed.map((e) => (
+                      <div
+                        key={e.reservation_id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50/30 p-3 dark:border-sky-900/40 dark:bg-sky-950/10"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <Dog className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="truncate text-sm font-semibold">{e.dog_name}</span>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                            <UserIcon className="h-3 w-3" />
+                            <span>{e.owner_name || `Usuario #${e.owner_id}`}</span>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
+                          Confirmado
+                        </span>
+                      </div>
+                    ))}
+                    {roster.pending.map((e) => (
+                      <div
+                        key={e.reservation_id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/30 p-3 dark:border-amber-900/40 dark:bg-amber-950/10"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <Dog className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="truncate text-sm font-semibold">{e.dog_name}</span>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                            <UserIcon className="h-3 w-3" />
+                            <span>{e.owner_name || `Usuario #${e.owner_id}`}</span>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                          Pendiente
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Already booked message */}
             {isBooked && (
