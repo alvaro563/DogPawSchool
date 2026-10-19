@@ -2993,8 +2993,15 @@ paths:
         regardless of the owner. The owner user_id is not
         required in the path because the admin does not need
         to know who owns the reservation to cancel it.
-        In-time vs late window policy and refund rules are
-        identical to the user-cancel endpoint above.
+        Unlike the user path, the activity does NOT need to
+        be in the future: an admin may cancel during or
+        after the activity. The late window has already
+        expired by then, so the reservation always
+        transitions to StatusCancelledLate with no refund —
+        the session can be restored afterwards only via
+        POST /reservations/{id}/forgive. Otherwise the
+        in-time vs late window policy is identical to the
+        user-cancel endpoint above.
       parameters:
       - description: Reservation ID
         in: path
@@ -3017,7 +3024,7 @@ paths:
           schema:
             $ref: '#/definitions/handler.errorResponse'
         "409":
-          description: Already cancelled / activity in past
+          description: Already cancelled / not in a cancellable state
           schema:
             $ref: '#/definitions/handler.errorResponse'
         "500":
@@ -3652,7 +3659,7 @@ paths:
           schema:
             $ref: '#/definitions/handler.cancelReservationResponse'
         "400":
-          description: Invalid user_id or reservation_id
+          description: Invalid user_id or reservation_id / activity in past
           schema:
             $ref: '#/definitions/handler.errorResponse'
         "404":

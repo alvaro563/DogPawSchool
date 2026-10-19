@@ -614,14 +614,19 @@ func TestCancelAdmin_PassOwnedByAnotherUserPasses(t *testing.T) {
 	assert.NoError(t, err, "admin override must bypass pass ownership")
 }
 
-func TestCancelAdmin_ActivityInPast(t *testing.T) {
+func TestCancelAdmin_ActivityInPast_SucceedsAsLateCancel(t *testing.T) {
 	t.Parallel()
-	// Even with admin override, the activity-must-be-in-future
-	// guard still applies. The wire-level use case enforces this
-	// regardless of the actor.
+	// Admin carve-out: the "no cancel after the fact" guard applies to
+	// the USER path only. An admin may cancel during or after the
+	// activity; the late window has already expired by then, so the
+	// cancel always resolves to StatusCancelledLate with NO refund —
+	// the session can be restored only via the Forgive flow.
+	ownerID := 99
 	activity := pastActivity(10)
-	dog := validDog(20, 99)
-	pass := validPass(30, 99, 3)
+	dog := validDog(20, ownerID)
+	now := fixedNow
+	pass := domain.MustNewPass(30, 5, 3, 5, domain.PassGeneric, ownerID, now, now, nil, false)
+	require.True(t, pass.CanRefund(), "refund must be possible so the no-refund assertion is meaningful")
 	reservation := validConfirmedReservation(99, 10, 20, 30)
 
 	activityRepo := &stubActivityRepository{
@@ -632,13 +637,23 @@ func TestCancelAdmin_ActivityInPast(t *testing.T) {
 	}
 	passRepo := &stubPassRepository{
 		getByID: func(context.Context, int) (*domain.Pass, error) { return pass, nil },
+		update: func(_ context.Context, _ *domain.Pass, _ time.Time) error {
+			t.Fatal("pass Update must not be called: a past-activity cancel is always late (no refund)")
+			return nil
+		},
 	}
 	reservationRepo := &mockReservationRepository{
 		getByID: func(context.Context, int) (*domain.Reservation, error) { return reservation, nil },
+		update: func(_ context.Context, r *domain.Reservation, _ domain.ReservationStatus) error {
+			assert.Equal(t, domain.StatusCancelledLate, r.Status())
+			return nil
+		},
 	}
 	uc := newCancelUseCase(activityRepo, dogRepo, passRepo, reservationRepo, nil)
-	_, err := uc.Execute(context.Background(), validAdminCancelInput())
-	assert.ErrorIs(t, err, ErrActivityInPast)
+	output, err := uc.Execute(context.Background(), validAdminCancelInput())
+	require.NoError(t, err, "admin must be able to cancel a past activity")
+	assert.Equal(t, domain.StatusCancelledLate, output.Reservation.Status())
+	assert.Equal(t, 3, pass.RemainingSessions(), "no session may be refunded automatically")
 }
 
 func TestCancelAdmin_AlreadyCancelled(t *testing.T) {

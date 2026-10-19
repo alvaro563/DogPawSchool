@@ -376,7 +376,7 @@ func (h *ReservationHandler) RejectPending(c *gin.Context) {
 // @Param        user_id        path      int                          true   "Owner user ID"
 // @Param        id             path      int                          true   "Reservation ID"
 // @Success      200            {object}  cancelReservationResponse    "Reservation cancelled"
-// @Failure      400            {object}  errorResponse                "Invalid user_id or reservation_id"
+// @Failure      400            {object}  errorResponse                "Invalid user_id or reservation_id / activity in past"
 // @Failure      404            {object}  errorResponse                "Reservation not found"
 // @Failure      409            {object}  errorResponse                "Already cancelled / not in a cancellable state"
 // @Failure      500            {object}  errorResponse                "Internal server error"
@@ -420,16 +420,23 @@ func (h *ReservationHandler) Cancel(c *gin.Context) {
 // @Description  regardless of the owner. The owner user_id is not
 // @Description  required in the path because the admin does not need
 // @Description  to know who owns the reservation to cancel it.
-// @Description  In-time vs late window policy and refund rules are
-// @Description  identical to the user-cancel endpoint above.
+// @Description  Unlike the user path, the activity does NOT need to
+// @Description  be in the future: an admin may cancel during or
+// @Description  after the activity. The late window has already
+// @Description  expired by then, so the reservation always
+// @Description  transitions to StatusCancelledLate with no refund —
+// @Description  the session can be restored afterwards only via
+// @Description  POST /reservations/{id}/forgive. Otherwise the
+// @Description  in-time vs late window policy is identical to the
+// @Description  user-cancel endpoint above.
 // @Tags         reservations
 // @Produce      json
-// @Param        id       path      int                          true   "Reservation ID"
-// @Success      200      {object}  cancelReservationResponse    "Reservation cancelled"
-// @Failure      400      {object}  errorResponse                "Invalid reservation_id"
-// @Failure      404      {object}  errorResponse                "Reservation not found"
-// @Failure      409      {object}  errorResponse                "Already cancelled / activity in past"
-// @Failure      500      {object}  errorResponse                "Internal server error"
+// @Param        id            path      int                          true   "Reservation ID"
+// @Success      200           {object}  cancelReservationResponse    "Reservation cancelled"
+// @Failure      400           {object}  errorResponse                "Invalid reservation_id"
+// @Failure      404           {object}  errorResponse                "Reservation not found"
+// @Failure      409           {object}  errorResponse                "Already cancelled / not in a cancellable state"
+// @Failure      500           {object}  errorResponse                "Internal server error"
 // @Security     BearerAuth
 // @Router       /api/v1/reservations/{id}/cancel [post]
 func (h *ReservationHandler) CancelAdmin(c *gin.Context) {

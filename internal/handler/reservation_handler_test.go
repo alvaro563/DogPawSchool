@@ -1987,23 +1987,6 @@ func TestReservationCancelAdmin_ReservationNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
-func TestReservationCancelAdmin_ActivityInPast(t *testing.T) {
-	t.Parallel()
-	stub := &stubReservationCanceler{
-		fn: func(context.Context, reservationuc.CancelReservationInput) (reservationuc.CancelReservationOutput, error) {
-			return reservationuc.CancelReservationOutput{}, reservationuc.ErrActivityInPast
-		},
-	}
-	h := newReservationHandlerCancel(stub)
-	c, w := setupAuthCtx(http.MethodPost, "/api/v1/reservations/99/cancel", "", withUserID(1))
-	c.Params = gin.Params{{Key: "id", Value: "99"}}
-
-	h.CancelAdmin(c)
-
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), `"error":"activity_in_past"`)
-}
-
 func TestReservationCancelAdmin_AlreadyCancelled(t *testing.T) {
 	t.Parallel()
 	stub := &stubReservationCanceler{

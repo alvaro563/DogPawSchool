@@ -5,6 +5,7 @@ import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useToast } from '@/features/ui/hooks/toast-context';
 import { fetchDogsByOwner, fetchAllActiveDogs } from '@/infrastructure/repositories/dog-repository.impl';
 import { fetchPassesByUser, fetchAllPasses } from '@/infrastructure/repositories/pass-repository.impl';
+import { isPassBookable } from '@/features/passes/utils/pass';
 import { fetchAllUsers } from '@/infrastructure/repositories/user-repository.impl';
 import { createReservation, createAdminReservation, fetchActivityRoster } from '@/infrastructure/repositories/reservation-repository.impl';
 import { formatActivityTime } from '@/features/calendar/hooks/use-calendar';
@@ -89,8 +90,11 @@ export function ActivityDetailSheet({
     return map;
   }, [users]);
 
+  // Bookable = sessions left AND not expired. Exhausted and expired
+  // passes are both hidden: the backend refuses them on booking
+  // (pass_exhausted / pass_expired) even under admin override.
   const availablePasses = useMemo(
-    () => passes.filter((p) => p.remaining_sessions > 0),
+    () => passes.filter((p) => isPassBookable(p)),
     [passes],
   );
 

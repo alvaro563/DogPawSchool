@@ -3027,7 +3027,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Admin-only. Cancels any CONFIRMED reservation\nregardless of the owner. The owner user_id is not\nrequired in the path because the admin does not need\nto know who owns the reservation to cancel it.\nIn-time vs late window policy and refund rules are\nidentical to the user-cancel endpoint above.",
+                "description": "Admin-only. Cancels any CONFIRMED reservation\nregardless of the owner. The owner user_id is not\nrequired in the path because the admin does not need\nto know who owns the reservation to cancel it.\nUnlike the user path, the activity does NOT need to\nbe in the future: an admin may cancel during or\nafter the activity. The late window has already\nexpired by then, so the reservation always\ntransitions to StatusCancelledLate with no refund —\nthe session can be restored afterwards only via\nPOST /reservations/{id}/forgive. Otherwise the\nin-time vs late window policy is identical to the\nuser-cancel endpoint above.",
                 "produces": [
                     "application/json"
                 ],
@@ -3064,7 +3064,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Already cancelled / activity in past",
+                        "description": "Already cancelled / not in a cancellable state",
                         "schema": {
                             "$ref": "#/definitions/handler.errorResponse"
                         }
@@ -3960,7 +3960,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid user_id or reservation_id",
+                        "description": "Invalid user_id or reservation_id / activity in past",
                         "schema": {
                             "$ref": "#/definitions/handler.errorResponse"
                         }

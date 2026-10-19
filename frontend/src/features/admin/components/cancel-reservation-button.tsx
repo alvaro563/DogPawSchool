@@ -4,15 +4,9 @@ import { AlertCircle, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/shared/loading-spinner';
 import { cancelReservation, cancelReservationAdmin } from '@/infrastructure/repositories/reservation-repository.impl';
+import { getReservationErrorMessage } from '@/features/reservations/utils/reservation-error';
 import { useToast } from '@/features/ui/hooks/toast-context';
 import type { ApiError } from '@/infrastructure/api/http-client';
-
-function parseError(err: unknown, fallback: string): string {
-  const apiErr = err as { body?: { error?: string; field?: string; details?: string } };
-  const b = apiErr.body;
-  if (b?.details) return b.details;
-  return fallback;
-}
 
 interface CancelReservationButtonProps {
   reservationId: number;
@@ -89,11 +83,19 @@ export function CancelReservationButton({
       onInvalidate();
     },
     onError: (err: unknown) => {
-      setError(parseError(err, 'No se pudo cancelar la reserva.'));
+      setError(getReservationErrorMessage(err as ApiError, 'No se pudo cancelar la reserva.'));
     },
   });
 
+  // The backend refuses a USER cancel once the activity has started
+  // (activity_in_past). Hide that failure behind a disabled button for
+  // non-admins; admins may cancel during/after the activity (the
+  // cancel always resolves to CANCELLED_LATE with no refund).
+  const activityHasStarted = new Date(activityDate).getTime() < Date.now();
+  const blockedForNonAdmin = !isAdmin && activityHasStarted;
+
   function handleClick() {
+    if (blockedForNonAdmin) return;
     setError('');
     const ok = confirm(
       `¿Cancelar la reserva de ${dogName} en "${activityName}"?`,
@@ -112,7 +114,8 @@ export function CancelReservationButton({
         variant="outline"
         className={`${sizeClass} gap-1 border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30`}
         onClick={handleClick}
-        disabled={mutation.isPending}
+        disabled={mutation.isPending || blockedForNonAdmin}
+        title={blockedForNonAdmin ? 'La actividad ya ha empezado' : undefined}
       >
         {mutation.isPending ? (
           <LoadingSpinner size="sm" />

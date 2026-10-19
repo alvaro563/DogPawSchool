@@ -168,6 +168,13 @@ func (uc *CancelReservationUseCase) runInTx(ctx context.Context, input CancelRes
 	// Admin viewer: use case already gates ownership via input.UserID()
 	// below; the SQL visibility filter is admin so every reachable
 	// activity is observable here.
+	//
+	// The "no cancel after the fact" guard applies to the USER path
+	// only: an admin may cancel during or after the activity (carve-out
+	// via adminOverride). Because the late window has already expired
+	// by then, the domain always resolves such a cancel to
+	// StatusCancelledLate with NO refund — the pass session can be
+	// restored afterwards only through the explicit Forgive flow.
 	activity, err := uc.activityRepo.GetByID(ctx, reservation.ActivityID(), 0, true)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -178,7 +185,7 @@ func (uc *CancelReservationUseCase) runInTx(ctx context.Context, input CancelRes
 	if activity == nil {
 		return nil, ErrInvalidActivity
 	}
-	if activity.IsInThePast(now) {
+	if activity.IsInThePast(now) && !input.AdminOverride() {
 		return nil, ErrActivityInPast
 	}
 

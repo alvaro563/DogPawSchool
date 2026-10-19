@@ -8,6 +8,7 @@ import { useSelectedActivity } from '@/features/calendar/hooks/selected-activity
 import { useToast } from '@/features/ui/hooks/toast-context';
 import { fetchDogsByOwner } from '@/infrastructure/repositories/dog-repository.impl';
 import { fetchPassesByUser } from '@/infrastructure/repositories/pass-repository.impl';
+import { isPassBookable } from '@/features/passes/utils/pass';
 import { fetchUserReservations } from '@/infrastructure/repositories/reservation-repository.impl';
 import { createReservation } from '@/infrastructure/repositories/reservation-repository.impl';
 import type { CreateReservationResponse } from '@/domain/entities/reservation';
@@ -102,8 +103,11 @@ function ReserveOtherDogForm({
     () => dogs.filter((d) => !reservedDogIds.has(d.id)),
     [dogs, reservedDogIds],
   );
+  // Bookable = sessions left AND not expired (see isPassBookable):
+  // the backend refuses an expired pass on booking even for the
+  // owner, so it must not appear in the selector.
   const availablePasses = useMemo(
-    () => passes.filter((p) => p.remaining_sessions > 0),
+    () => passes.filter((p) => isPassBookable(p)),
     [passes],
   );
 
