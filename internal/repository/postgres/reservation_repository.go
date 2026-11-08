@@ -359,7 +359,7 @@ func mapReservationForeignKeyError(pgErr *pgconn.PgError) error {
 // stable; if you change it you must update both the SELECT clauses
 // and the scanReservationView function in lockstep.
 
-// reservationViewSelectClause is the 27-column projection reused by
+// reservationViewSelectClause is the joined projection reused by
 // every read-view method. Keep the column order in lockstep with
 // scanReservationView. The clause includes the full SELECT for
 // reservations, activities, dogs, AND passes; the caller is
@@ -374,7 +374,7 @@ func mapReservationForeignKeyError(pgErr *pgconn.PgError) error {
 // IsIntactMale) return correct values instead of placeholders.
 const reservationViewSelectClause = `SELECT
 		r.id, r.status, r.created_at,
-		a.id, a.name, a.description, a.activity_type, a.max_capacity, a.location, a.duration_in_hours, a.date, a.closed,
+		a.id, a.name, a.description, a.activity_type, a.max_capacity, a.location, a.duration_in_hours, a.date, a.closed, a.dog_id,
 		d.id, d.user_id, d.name, d.breed, d.passport, d.age_in_months, d.sex, d.weight_kg,
 		p.id, p.num_of_sessions, p.remaining_sessions, p.price,
 		p.pass_type, p.created_at, p.updated_at, p.expires_at, p.user_id
@@ -539,7 +539,7 @@ func scanReservationView(row reservationScanner) (*domain.ReservationView, error
 		status        string
 		createdAt     time.Time
 
-		// activity (9 cols)
+		// activity (10 cols)
 		activityID          int
 		activityName        string
 		activityDescription string
@@ -549,6 +549,7 @@ func scanReservationView(row reservationScanner) (*domain.ReservationView, error
 		durationInHours     int
 		activityDate        time.Time
 		activityClosed      bool
+		activityDogID       sql.NullInt64
 
 		// dog (8 cols)
 		dogID        int
@@ -573,7 +574,7 @@ func scanReservationView(row reservationScanner) (*domain.ReservationView, error
 	)
 	if err := row.Scan(
 		&reservationID, &status, &createdAt,
-		&activityID, &activityName, &activityDescription, &activityType, &maxCapacity, &activityLocation, &durationInHours, &activityDate, &activityClosed,
+		&activityID, &activityName, &activityDescription, &activityType, &maxCapacity, &activityLocation, &durationInHours, &activityDate, &activityClosed, &activityDogID,
 		&dogID, &dogUserID, &dogName, &dogBreed, &passport, &dogAgeMonths, &dogSex, &dogWeightKg,
 		&passID, &numOfSessions, &remainingSessions, &price,
 		&passType, &passCreatedAt, &passUpdatedAt, &passExpiresAt, &passUserID,
@@ -588,10 +589,15 @@ func scanReservationView(row reservationScanner) (*domain.ReservationView, error
 	if err != nil {
 		return nil, fmt.Errorf("reconstruct reservation: %w", err)
 	}
+	var activityDogIDPtr *int
+	if activityDogID.Valid {
+		activityDogIDPtr = new(int)
+		*activityDogIDPtr = int(activityDogID.Int64)
+	}
 	activity, err := domain.ReconstituteActivity(
 		activityID, activityName, activityDescription, activityLocation,
 		domain.ActivityType(activityType), maxCapacity, durationInHours, activityDate, activityClosed,
-		nil, // dog_id — reservations don't carry dog_id at this level; the denormalised dog belongs to the reservation.
+		activityDogIDPtr,
 		nil) // size_target — not denormalised in reservations; the activity view reconstructs it if needed.
 	if err != nil {
 		return nil, fmt.Errorf("reconstruct activity: %w", err)

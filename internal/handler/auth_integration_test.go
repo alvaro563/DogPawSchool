@@ -1012,6 +1012,72 @@ func TestActivityRosterHTTP_Success(t *testing.T) {
 	assert.Equal(t, owner.Name(), pe["owner_name"])
 }
 
+// TestActivityRosterHTTP_IndividualWithReservation ensures that the
+// activity-scoped roster has the same response shape for an individual
+// class as it has for a group class. Individual attendance comes from the
+// reservation made by the target dog; the activity's dog_id is not itself
+// an attendance record.
+func TestActivityRosterHTTP_IndividualWithReservation(t *testing.T) {
+	if integrationDB == nil {
+		t.Fatal("integrationDB is nil — TestMain did not run or failed")
+	}
+	cleanIntegrationTables(t, integrationDB)
+	router := buildAuthTestRouter(integrationDB)
+
+	admin := seedAdminUser(t, integrationDB, "admin-individual-roster@dogpaw.com", "admin-pw-123")
+	owner := seedTestUser(t, integrationDB, "owner-individual-roster@dogpaw.com", "owner-pw-123")
+
+	dogRepo := postgres.NewDogRepository(integrationDB)
+	passRepo := postgres.NewPassRepository(integrationDB)
+	activityRepo := postgres.NewActivityRepository(integrationDB)
+	reservationRepo := postgres.NewReservationRepository(integrationDB)
+
+	dog, err := domain.NewDog(0, "Nala", "Labrador", "ES-INDIVIDUAL-ROSTER", 24,
+		domain.SexFemale, 22.5, owner.ID())
+	require.NoError(t, err)
+	dogID, err := dogRepo.Create(context.Background(), dog)
+	require.NoError(t, err)
+
+	activity, err := domain.NewActivity(0, "Sesión individual Nala", "", "Centro",
+		domain.TypeIndividual, 1, 1, time.Now().Add(7*24*time.Hour), &dogID, nil)
+	require.NoError(t, err)
+	activityID, err := activityRepo.Create(context.Background(), activity)
+	require.NoError(t, err)
+
+	pass, err := domain.NewPass(0, 5, 5, 5000, domain.PassGeneric, owner.ID(),
+		time.Now().UTC(), time.Now().UTC(), nil, false)
+	require.NoError(t, err)
+	passID, err := passRepo.Create(context.Background(), pass)
+	require.NoError(t, err)
+
+	reservation, err := domain.NewReservationWithStatus(0, activityID, dogID, passID,
+		domain.StatusConfirmed, time.Now().UTC())
+	require.NoError(t, err)
+	_, err = reservationRepo.Create(context.Background(), reservation)
+	require.NoError(t, err)
+
+	token := loginAndGetToken(t, router, admin.Email(), "admin-pw-123")
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet,
+		fmt.Sprintf("/api/v1/activities/%d/roster", activityID), nil)
+	req.AddCookie(&http.Cookie{Name: CookieAccess, Value: token})
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var body map[string]interface{}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	activityBody := body["activity"].(map[string]interface{})
+	assert.Equal(t, string(domain.TypeIndividual), activityBody["activity_type"])
+	assert.EqualValues(t, dogID, activityBody["dog_id"])
+	confirmed := body["confirmed"].([]interface{})
+	require.Len(t, confirmed, 1)
+	entry := confirmed[0].(map[string]interface{})
+	assert.EqualValues(t, dogID, entry["dog_id"])
+	assert.Equal(t, "Nala", entry["dog_name"])
+	assert.EqualValues(t, owner.ID(), entry["owner_id"])
+	assert.Equal(t, owner.Name(), entry["owner_name"])
+}
+
 // TestActivityRosterHTTP_NoAdminPrefix is a regression guard against
 // a refactor that would add an `/admin` URL prefix to the
 // `admin := v1.Group("")` Gin group. Adding that prefix would break

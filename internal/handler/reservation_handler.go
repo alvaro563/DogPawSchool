@@ -1131,16 +1131,24 @@ type activityRosterEntryDTO struct {
 // directly from the activity aggregate via available_spots in a
 // separate call when the client needs it).
 func toActivityRosterResponse(out reservationuc.ListActivityRosterOutput) activityRosterResponse {
+	var sizeTarget *string
+	if target := out.Activity.SizeTarget(); target != nil {
+		value := string(*target)
+		sizeTarget = &value
+	}
 	return activityRosterResponse{
 		Activity: activityDTO{
-			ID:               out.Activity.ID(),
-			Name:             out.Activity.Name(),
-			ActivityType:     string(out.Activity.Type()),
-			Location:         out.Activity.Location(),
-			MaxCapacity:      out.Activity.MaxCapacity(),
-			DurationInHours:  out.Activity.DurationInHours(),
-			Date:             out.Activity.Date(),
-			Closed:           out.Activity.IsClosed(),
+			ID:              out.Activity.ID(),
+			Name:            out.Activity.Name(),
+			Description:     out.Activity.Description(),
+			ActivityType:    string(out.Activity.Type()),
+			Location:        out.Activity.Location(),
+			MaxCapacity:     out.Activity.MaxCapacity(),
+			DurationInHours: out.Activity.DurationInHours(),
+			Date:            out.Activity.Date(),
+			Closed:          out.Activity.IsClosed(),
+			DogID:           out.Activity.DogID(),
+			SizeTarget:      sizeTarget,
 		},
 		Confirmed: toActivityRosterEntryDTOs(out.Confirmed),
 		Pending:   toActivityRosterEntryDTOs(out.Pending),

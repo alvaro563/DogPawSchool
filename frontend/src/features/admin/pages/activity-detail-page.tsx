@@ -145,7 +145,7 @@ export function ActivityDetailPage({ id }: { id: number }) {
   const { isAdmin } = useAuth();
   const { open: openAdminModal } = useAdminModal();
 
-  const { data: roster, isLoading, isError } = useQuery({
+  const { data: roster, isLoading, isError, error } = useQuery({
     queryKey: ['activity-roster', id],
     queryFn: () => fetchActivityRoster(id),
   });
@@ -249,6 +249,11 @@ export function ActivityDetailPage({ id }: { id: number }) {
           <p className="text-sm font-medium text-destructive">
             No se ha podido cargar la hoja de clase.
           </p>
+          {isError && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {parseError(error, 'Error inesperado al cargar la actividad.')}
+            </p>
+          )}
         </div>
       </div>
     );
