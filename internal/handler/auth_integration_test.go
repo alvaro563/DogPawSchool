@@ -185,11 +185,14 @@ func buildAuthTestRouter(db *sql.DB) *gin.Engine {
 
 	getUserUC := useruc.NewGetUserUseCase(userRepo)
 	listUsersUC := useruc.NewListUsersUseCase(userRepo)
+	listByActiveUserUC := useruc.NewListByIsActiveUseCase(userRepo)
 	updateUserUC := useruc.NewUpdateUserUseCase(userRepo)
+	setPasswordUC := useruc.NewSetPasswordUseCase(userRepo, hasher, hasher)
 	deactivateUserUC := useruc.NewDeactivateUserUseCase(userRepo)
 	activateUserUC := useruc.NewActivateUserUseCase(userRepo)
+	deleteUserUC := useruc.NewDeleteUserUseCase(userRepo)
 	listUserEmailsUC := useruc.NewListUserEmailsUseCase(userRepo)
-	userH := NewUserHandler(getUserUC, listUsersUC, updateUserUC, deactivateUserUC, activateUserUC, listUserEmailsUC)
+	userH := NewUserHandler(getUserUC, listUsersUC, listByActiveUserUC, updateUserUC, setPasswordUC, deactivateUserUC, activateUserUC, deleteUserUC, listUserEmailsUC)
 
 	registerIncompatUC := incompatuc.NewRegisterIncompatibilityUseCase(incompatRepo)
 	listIncompatUC := incompatuc.NewListIncompatibilitiesUseCase(incompatRepo)

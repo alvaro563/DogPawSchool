@@ -276,6 +276,9 @@ func (s *stubUserRepository) ListAll(ctx context.Context) ([]*domain.User, error
 func (s *stubUserRepository) ListAllPaged(ctx context.Context, _, _ int) ([]*domain.User, error) {
 	return nil, nil
 }
+func (s *stubUserRepository) ListByIsActive(ctx context.Context, _ bool, _, _ int) ([]*domain.User, error) {
+	return nil, nil
+}
 func (s *stubUserRepository) ListAllEmails(ctx context.Context) ([]string, error) {
 	return nil, nil
 }

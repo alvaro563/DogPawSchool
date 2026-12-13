@@ -25,3 +25,10 @@ func IsValidationError(err error) bool {
 // ErrNotFound is returned by use cases when a requested user does not
 // exist. Handlers map this to 404.
 var ErrNotFound = errors.New("not found")
+
+// ErrSamePassword is returned by SetPasswordUseCase when the new
+// password matches the one already stored. The admin does not know
+// the target's current password, but the hash comparison still
+// catches the "reset to the same value" no-op so the response stays
+// honest. Handlers map this to 409, mirroring auth.ErrSamePassword.
+var ErrSamePassword = errors.New("same password")

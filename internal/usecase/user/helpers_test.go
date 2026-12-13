@@ -11,13 +11,14 @@ import (
 // customize behavior on a per-method basis; any unset field returns
 // the zero value with no error.
 type mockUserRepository struct {
-	create       func(ctx context.Context, user *domain.User) (int, error)
-	update       func(ctx context.Context, user *domain.User) error
-	getByID      func(ctx context.Context, id int) (*domain.User, error)
-	getByIDs     func(ctx context.Context, ids []int) ([]*domain.User, error)
-	getByEmail   func(ctx context.Context, email string) (*domain.User, error)
+	create         func(ctx context.Context, user *domain.User) (int, error)
+	update         func(ctx context.Context, user *domain.User) error
+	getByID        func(ctx context.Context, id int) (*domain.User, error)
+	getByIDs       func(ctx context.Context, ids []int) ([]*domain.User, error)
+	getByEmail     func(ctx context.Context, email string) (*domain.User, error)
 	listAll        func(ctx context.Context) ([]*domain.User, error)
 	listAllPaged   func(ctx context.Context, limit, offset int) ([]*domain.User, error)
+	listByIsActive func(ctx context.Context, isActive bool, limit, offset int) ([]*domain.User, error)
 	listAllEmails  func(ctx context.Context) ([]string, error)
 	delete         func(ctx context.Context, id int) error
 }
@@ -67,6 +68,13 @@ func (m *mockUserRepository) ListAll(ctx context.Context) ([]*domain.User, error
 func (m *mockUserRepository) ListAllPaged(ctx context.Context, limit, offset int) ([]*domain.User, error) {
 	if m.listAllPaged != nil {
 		return m.listAllPaged(ctx, limit, offset)
+	}
+	return nil, nil
+}
+
+func (m *mockUserRepository) ListByIsActive(ctx context.Context, isActive bool, limit, offset int) ([]*domain.User, error) {
+	if m.listByIsActive != nil {
+		return m.listByIsActive(ctx, isActive, limit, offset)
 	}
 	return nil, nil
 }

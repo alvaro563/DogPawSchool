@@ -3212,6 +3212,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/users/is_active/{value}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns a paginated list of users whose is_active matches :value (true or false). Mirrors /dogs/is_active/:value; backs the admin panel's split between the active Users screen and the inactive users screen. Limit defaults to 50 and is capped at 100. Offset defaults to 0.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "List users filtered by is_active (admin view)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Boolean value: true or false",
+                        "name": "value",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Maximum number of users to return (default 50, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Number of users to skip for pagination (default 0)",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.listUsersResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid boolean value",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users/me": {
             "get": {
                 "security": [
@@ -3352,6 +3410,53 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handler.userDTO"
                         }
+                    },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes a user by id, together with their dependent rows: the database's ON DELETE CASCADE foreign keys drop the user's dogs, passes and created invitations, and each dog's reservations and dog_incompatibilities cascade from the dog delete. This is the destructive off-boarding alternative to POST /users/{user_id}/deactivate, which only flips is_active and preserves the data. Returns 404 if the user does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Delete a user (hard delete)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     },
                     "400": {
                         "description": "Invalid id",
@@ -3647,6 +3752,76 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Invalid user_id, request body, or missing fields",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{user_id}/password": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lets an ADMIN set a brand-new password for any user, identified by path id, without knowing the current one (identity is proven by the session, not by the secret). The new password must be 8-72 characters and different from the current one. On success the target user's token_version is bumped, so every outstanding session of that user is invalidated on its next request; the admin's own session is untouched. Intended for the admin panel's Users screen.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Replace a user's password (admin)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.setPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Password replaced",
+                        "schema": {
+                            "$ref": "#/definitions/handler.setPasswordResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid id, invalid request body, or validation error (new_password shorter than 8 or longer than 72 characters)",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "New password matches the current one",
                         "schema": {
                             "$ref": "#/definitions/handler.errorResponse"
                         }
@@ -5658,6 +5833,27 @@ const docTemplate = `{
                 "is_paid": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "handler.setPasswordRequest": {
+            "type": "object",
+            "required": [
+                "new_password"
+            ],
+            "properties": {
+                "new_password": {
+                    "type": "string",
+                    "example": "nueva-clave-segura"
+                }
+            }
+        },
+        "handler.setPasswordResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },

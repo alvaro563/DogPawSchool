@@ -21,14 +21,30 @@ type UserLister interface {
 	Execute(ctx context.Context, input useruc.ListUsersInput) (useruc.ListUsersOutput, error)
 }
 
+// UserByIsActiveLister lists users filtered by the is_active flag.
+// Named after the dogs' DogByIsActiveLister.
+type UserByIsActiveLister interface {
+	Execute(ctx context.Context, input useruc.ListByIsActiveInput) (useruc.ListByIsActiveOutput, error)
+}
+
 // UserUpdater applies a partial update (name and/or email) to a user.
 type UserUpdater interface {
 	Execute(ctx context.Context, input useruc.UpdateUserInput) (useruc.UpdateUserOutput, error)
 }
 
+// UserPasswordSetter replaces a user's password (admin action).
+type UserPasswordSetter interface {
+	Execute(ctx context.Context, input useruc.SetPasswordInput) (useruc.SetPasswordOutput, error)
+}
+
 // UserDeactivator flips the is_active flag to false (soft delete).
 type UserDeactivator interface {
 	Execute(ctx context.Context, input useruc.DeactivateUserInput) (useruc.DeactivateUserOutput, error)
+}
+
+// UserDeleter removes the user row entirely (hard delete).
+type UserDeleter interface {
+	Execute(ctx context.Context, input useruc.DeleteUserInput) (useruc.DeleteUserOutput, error)
 }
 
 // UserActivator flips the is_active flag back to true (reactivate).
@@ -46,29 +62,38 @@ type UserEmailLister interface {
 // the dependency direction stays correct (handler -> usecase interface,
 // never -> usecase concrete, never -> repository).
 type UserHandler struct {
-	get        UserGetter
-	list       UserLister
-	update     UserUpdater
-	deactivate UserDeactivator
-	activate   UserActivator
-	emailList  UserEmailLister
+	get          UserGetter
+	list         UserLister
+	listByActive UserByIsActiveLister
+	update       UserUpdater
+	setPassword  UserPasswordSetter
+	deactivate   UserDeactivator
+	activate     UserActivator
+	delete       UserDeleter
+	emailList    UserEmailLister
 }
 
 func NewUserHandler(
 	get UserGetter,
 	list UserLister,
+	listByActive UserByIsActiveLister,
 	update UserUpdater,
+	setPassword UserPasswordSetter,
 	deactivate UserDeactivator,
 	activate UserActivator,
+	delete UserDeleter,
 	emailList UserEmailLister,
 ) *UserHandler {
 	return &UserHandler{
-		get:        get,
-		list:       list,
-		update:     update,
-		deactivate: deactivate,
-		activate:   activate,
-		emailList:  emailList,
+		get:          get,
+		list:         list,
+		listByActive: listByActive,
+		update:       update,
+		setPassword:  setPassword,
+		deactivate:   deactivate,
+		activate:     activate,
+		delete:       delete,
+		emailList:    emailList,
 	}
 }
 
@@ -167,6 +192,37 @@ func (h *UserHandler) List(c *gin.Context) {
 
 	in, _ := useruc.NewListUsersInput(limit, offset)
 	output, err := h.list.Execute(c.Request.Context(), in)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toListUsersResponse(output.Users, in))
+}
+
+// ListByIsActive godoc
+// @Summary      List users filtered by is_active (admin view)
+// @Description  Returns a paginated list of users whose is_active matches :value (true or false). Mirrors /dogs/is_active/:value; backs the admin panel's split between the active Users screen and the inactive users screen. Limit defaults to 50 and is capped at 100. Offset defaults to 0.
+// @Tags         users
+// @Produce      json
+// @Param        value   path   string  true   "Boolean value: true or false"
+// @Param        limit   query  int     false  "Maximum number of users to return (default 50, max 100)"
+// @Param        offset  query  int     false  "Number of users to skip for pagination (default 0)"
+// @Success      200     {object}  listUsersResponse
+// @Failure      400     {object}  errorResponse  "Invalid boolean value"
+// @Failure      500     {object}  errorResponse
+// @Security     BearerAuth
+// @Router       /api/v1/users/is_active/{value} [get]
+func (h *UserHandler) ListByIsActive(c *gin.Context) {
+	value, err := strconv.ParseBool(c.Param("value"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: "validation", Field: "value"})
+		return
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	offset, _ := strconv.Atoi(c.Query("offset"))
+
+	in, _ := useruc.NewListByIsActiveInput(value, limit, offset)
+	output, err := h.listByActive.Execute(c.Request.Context(), in)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -305,6 +361,52 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 	c.JSON(http.StatusOK, updateUserResponse{ID: output.ID})
 }
 
+// SetPassword godoc
+// @Summary      Replace a user's password (admin)
+// @Description  Lets an ADMIN set a brand-new password for any user, identified by path id, without knowing the current one (identity is proven by the session, not by the secret). The new password must be 8-72 characters and different from the current one. On success the target user's token_version is bumped, so every outstanding session of that user is invalidated on its next request; the admin's own session is untouched. Intended for the admin panel's Users screen.
+// @Tags         users
+// @Accept       json
+// @Produce      json
+// @Param        user_id  path  int                true  "User ID"
+// @Param        body     body  setPasswordRequest  true  "New password"
+// @Success      200      {object}  setPasswordResponse  "Password replaced"
+// @Failure      400      {object}  errorResponse        "Invalid id, invalid request body, or validation error (new_password shorter than 8 or longer than 72 characters)"
+// @Failure      404      {object}  errorResponse        "User not found"
+// @Failure      409      {object}  errorResponse        "New password matches the current one"
+// @Failure      500      {object}  errorResponse        "Internal server error"
+// @Security     BearerAuth
+// @Router       /api/v1/users/{user_id}/password [patch]
+func (h *UserHandler) SetPassword(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("user_id"))
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: "validation", Field: "id"})
+		return
+	}
+
+	var request setPasswordRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{
+			Error:   "invalid_request",
+			Details: err.Error(),
+		})
+		return
+	}
+
+	in, err := useruc.NewSetPasswordInput(id, request.NewPassword, nil)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	output, err := h.setPassword.Execute(c.Request.Context(), in)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, setPasswordResponse{ID: output.ID})
+}
+
 // Deactivate godoc
 // @Summary      Deactivate a user (soft delete)
 // @Description  Flips the user's is_active flag to false. Idempotent: deactivating an already-inactive user is a no-op and returns 200. The user's data is preserved. Use this for off-boarding instead of hard delete.
@@ -379,6 +481,36 @@ func (h *UserHandler) Activate(c *gin.Context) {
 	})
 }
 
+// Delete godoc
+// @Summary      Delete a user (hard delete)
+// @Description  Removes a user by id, together with their dependent rows: the database's ON DELETE CASCADE foreign keys drop the user's dogs, passes and created invitations, and each dog's reservations and dog_incompatibilities cascade from the dog delete. This is the destructive off-boarding alternative to POST /users/{user_id}/deactivate, which only flips is_active and preserves the data. Returns 404 if the user does not exist.
+// @Tags         users
+// @Produce      json
+// @Param        user_id  path  int  true  "User ID"
+// @Success      204
+// @Failure      400  {object}  errorResponse  "Invalid id"
+// @Failure      404  {object}  errorResponse  "User not found"
+// @Failure      500  {object}  errorResponse  "Internal server error"
+// @Security     BearerAuth
+// @Router       /api/v1/users/{user_id} [delete]
+func (h *UserHandler) Delete(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("user_id"))
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: "validation", Field: "id"})
+		return
+	}
+	in, err := useruc.NewDeleteUserInput(id)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	if _, err := h.delete.Execute(c.Request.Context(), in); err != nil {
+		writeError(c, err)
+		return
+	}
+	c.AbortWithStatus(http.StatusNoContent)
+}
+
 // listUsersResponse is the wire format for the list endpoint. Built
 // once here so every list handler in the user package uses the same
 // envelope: data + pagination metadata + count.
@@ -437,6 +569,18 @@ func toUserDTO(user *domain.User) userDTO {
 type updateUserRequest struct {
 	Name  *string `json:"name,omitempty"  example:"Ana Such"`
 	Email *string `json:"email,omitempty" example:"ana.such@dogpaw.es"`
+}
+
+// setPasswordRequest is the wire format of PATCH /users/{user_id}/password.
+// There is deliberately no old_password field: the caller is an ADMIN
+// whose identity is established by the session, not by knowledge of
+// the target's current secret.
+type setPasswordRequest struct {
+	NewPassword string `json:"new_password" binding:"required" example:"nueva-clave-segura"`
+}
+
+type setPasswordResponse struct {
+	ID int `json:"id" example:"1"`
 }
 
 type updateUserResponse struct {

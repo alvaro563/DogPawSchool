@@ -147,6 +147,10 @@ func (m *mockUserRepository) ListAllPaged(ctx context.Context, limit, offset int
 	return nil, nil
 }
 
+func (m *mockUserRepository) ListByIsActive(ctx context.Context, isActive bool, limit, offset int) ([]*domain.User, error) {
+	return nil, nil
+}
+
 func (m *mockUserRepository) ListAllEmails(ctx context.Context) ([]string, error) {
 	if m.listAllEmails != nil {
 		return m.listAllEmails(ctx)

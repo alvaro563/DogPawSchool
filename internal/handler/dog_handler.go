@@ -1294,7 +1294,7 @@ func writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusUnauthorized, errorResponse{Error: "invalid_credentials"})
 		return
 	}
-	if errors.Is(err, authuc.ErrSamePassword) {
+	if errors.Is(err, authuc.ErrSamePassword) || errors.Is(err, useruc.ErrSamePassword) {
 		c.JSON(http.StatusConflict, errorResponse{Error: "same_password"})
 		return
 	}

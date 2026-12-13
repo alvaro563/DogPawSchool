@@ -139,6 +139,16 @@ func (repo *UserRepository) ListAllPaged(ctx context.Context, limit, offset int)
 	return repo.queryUsers(ctx, query, limit, offset)
 }
 
+// ListByIsActive returns a paginated slice of users whose is_active
+// matches the requested value, ordered by id ascending. Mirrors the
+// dogs' ListByIsActive: backs the admin panel's split between the
+// active Users screen and the inactive users screen. Returns a
+// non-nil empty slice on no rows.
+func (repo *UserRepository) ListByIsActive(ctx context.Context, isActive bool, limit, offset int) ([]*domain.User, error) {
+	query := userSelectClause + ` WHERE is_active = $1 ORDER BY id ASC LIMIT $2 OFFSET $3`
+	return repo.queryUsers(ctx, query, isActive, limit, offset)
+}
+
 // ListAllEmails returns the email of every user, ordered by id
 // ascending. No pagination: intended for admin exports (e.g. bulk
 // communications), not for unbounded user growth. Returns a non-nil
@@ -188,9 +198,12 @@ func (repo *UserRepository) queryUsers(ctx context.Context, query string, args .
 	return users, nil
 }
 
-// Delete removes a user by id (hard delete). ON DELETE CASCADE on
-// dogs.user_id will remove the user's dogs. No use case currently
-// invokes this; it exists for interface completeness.
+// Delete removes a user by id (hard delete — the off-boarding
+// alternative to Deactivate's soft delete). ON DELETE CASCADE on
+// dogs.user_id, passes.user_id and invitations.created_by removes
+// the user's dependent rows; each dog's reservations and
+// dog_incompatibilities cascade from the dog delete. Returns
+// ErrNotFound if no user with the given id exists.
 func (repo *UserRepository) Delete(ctx context.Context, id int) error {
 	const query = `DELETE FROM users WHERE id = $1`
 	queryResult, err := runner(ctx, repo.db).ExecContext(ctx, query, id)

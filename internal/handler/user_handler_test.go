@@ -35,6 +35,14 @@ func (s *stubUserLister) Execute(ctx context.Context, in useruc.ListUsersInput) 
 	return s.fn(ctx, in)
 }
 
+type stubUserByIsActiveLister struct {
+	fn func(ctx context.Context, in useruc.ListByIsActiveInput) (useruc.ListByIsActiveOutput, error)
+}
+
+func (s *stubUserByIsActiveLister) Execute(ctx context.Context, in useruc.ListByIsActiveInput) (useruc.ListByIsActiveOutput, error) {
+	return s.fn(ctx, in)
+}
+
 type stubUserUpdater struct {
 	fn func(ctx context.Context, in useruc.UpdateUserInput) (useruc.UpdateUserOutput, error)
 }
@@ -43,11 +51,27 @@ func (s *stubUserUpdater) Execute(ctx context.Context, in useruc.UpdateUserInput
 	return s.fn(ctx, in)
 }
 
+type stubUserPasswordSetter struct {
+	fn func(ctx context.Context, in useruc.SetPasswordInput) (useruc.SetPasswordOutput, error)
+}
+
+func (s *stubUserPasswordSetter) Execute(ctx context.Context, in useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+	return s.fn(ctx, in)
+}
+
 type stubUserDeactivator struct {
 	fn func(ctx context.Context, in useruc.DeactivateUserInput) (useruc.DeactivateUserOutput, error)
 }
 
 func (s *stubUserDeactivator) Execute(ctx context.Context, in useruc.DeactivateUserInput) (useruc.DeactivateUserOutput, error) {
+	return s.fn(ctx, in)
+}
+
+type stubUserDeleter struct {
+	fn func(ctx context.Context, in useruc.DeleteUserInput) (useruc.DeleteUserOutput, error)
+}
+
+func (s *stubUserDeleter) Execute(ctx context.Context, in useruc.DeleteUserInput) (useruc.DeleteUserOutput, error) {
 	return s.fn(ctx, in)
 }
 
@@ -64,27 +88,39 @@ func (s *stubUserEmailLister) Execute(ctx context.Context) (useruc.ListUserEmail
 // ---------------------------------------------------------------------------
 
 func newTestUserHandlerGet(get UserGetter) *UserHandler {
-	return NewUserHandler(get, nil, nil, nil, nil, nil)
+	return NewUserHandler(get, nil, nil, nil, nil, nil, nil, nil, nil)
 }
 
 func newTestUserHandlerList(list UserLister) *UserHandler {
-	return NewUserHandler(nil, list, nil, nil, nil, nil)
+	return NewUserHandler(nil, list, nil, nil, nil, nil, nil, nil, nil)
+}
+
+func newTestUserHandlerListByActive(listByActive UserByIsActiveLister) *UserHandler {
+	return NewUserHandler(nil, nil, listByActive, nil, nil, nil, nil, nil, nil)
 }
 
 func newTestUserHandlerUpdate(update UserUpdater) *UserHandler {
-	return NewUserHandler(nil, nil, update, nil, nil, nil)
+	return NewUserHandler(nil, nil, nil, update, nil, nil, nil, nil, nil)
+}
+
+func newTestUserHandlerSetPassword(setPassword UserPasswordSetter) *UserHandler {
+	return NewUserHandler(nil, nil, nil, nil, setPassword, nil, nil, nil, nil)
 }
 
 func newTestUserHandlerDeactivate(deactivate UserDeactivator) *UserHandler {
-	return NewUserHandler(nil, nil, nil, deactivate, nil, nil)
+	return NewUserHandler(nil, nil, nil, nil, nil, deactivate, nil, nil, nil)
 }
 
 func newTestUserHandlerActivate(activate UserActivator) *UserHandler {
-	return NewUserHandler(nil, nil, nil, nil, activate, nil)
+	return NewUserHandler(nil, nil, nil, nil, nil, nil, activate, nil, nil)
+}
+
+func newTestUserHandlerDelete(delete UserDeleter) *UserHandler {
+	return NewUserHandler(nil, nil, nil, nil, nil, nil, nil, delete, nil)
 }
 
 func newTestUserHandlerListEmails(emailList UserEmailLister) *UserHandler {
-	return NewUserHandler(nil, nil, nil, nil, nil, emailList)
+	return NewUserHandler(nil, nil, nil, nil, nil, nil, nil, nil, emailList)
 }
 
 // newTestUser builds a valid active user for stub responses.
@@ -338,6 +374,61 @@ func TestUserListEmails_InternalError(t *testing.T) {
 	h.ListEmails(c)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// ---------------------------------------------------------------------------
+// ListByIsActive
+// ---------------------------------------------------------------------------
+
+func TestUserListByIsActive_Success(t *testing.T) {
+	t.Parallel()
+	var captured useruc.ListByIsActiveInput
+	h := newTestUserHandlerListByActive(&stubUserByIsActiveLister{fn: func(_ context.Context, in useruc.ListByIsActiveInput) (useruc.ListByIsActiveOutput, error) {
+		captured = in
+		return useruc.ListByIsActiveOutput{Users: []*domain.User{newTestUser(7), newTestUser(9)}}, nil
+	}})
+	c, w := setupCtx(http.MethodGet, "/api/v1/users/is_active/false", "")
+	c.Params = gin.Params{{Key: "value", Value: "false"}}
+	h.ListByIsActive(c)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.False(t, captured.IsActive(), "the :value path param must reach the use case")
+	var body listUsersResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Len(t, body.Users, 2)
+	assert.Equal(t, 7, body.Users[0].ID)
+	assert.NotContains(t, w.Body.String(), "password", "password must never appear in the response")
+}
+
+func TestUserListByIsActive_PaginationPassesThrough(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerListByActive(&stubUserByIsActiveLister{fn: func(_ context.Context, in useruc.ListByIsActiveInput) (useruc.ListByIsActiveOutput, error) {
+		assert.Equal(t, 25, in.Limit())
+		assert.Equal(t, 50, in.Offset())
+		return useruc.ListByIsActiveOutput{Users: []*domain.User{}}, nil
+	}})
+	c, w := setupCtx(http.MethodGet, "/api/v1/users/is_active/true?limit=25&offset=50", "")
+	c.Params = gin.Params{{Key: "value", Value: "true"}}
+	h.ListByIsActive(c)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var body listUsersResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Empty(t, body.Users)
+}
+
+func TestUserListByIsActive_InvalidValue(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerListByActive(&stubUserByIsActiveLister{fn: func(context.Context, useruc.ListByIsActiveInput) (useruc.ListByIsActiveOutput, error) {
+		t.Fatal("use case should not be called")
+		return useruc.ListByIsActiveOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodGet, "/api/v1/users/is_active/maybe", "")
+	c.Params = gin.Params{{Key: "value", Value: "maybe"}}
+	h.ListByIsActive(c)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"field":"value"`)
 }
 
 // ---------------------------------------------------------------------------
@@ -605,6 +696,112 @@ func TestUserUpdateMe_InternalError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
+// SetPassword
+// ---------------------------------------------------------------------------
+
+func TestUserSetPassword_Success(t *testing.T) {
+	t.Parallel()
+	var captured useruc.SetPasswordInput
+	h := newTestUserHandlerSetPassword(&stubUserPasswordSetter{fn: func(_ context.Context, in useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+		captured = in
+		return useruc.SetPasswordOutput{ID: 9}, nil
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/users/9/password", `{"new_password":"nueva-clave-segura"}`)
+	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
+	h.SetPassword(c)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var body setPasswordResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, 9, body.ID)
+	assert.Equal(t, 9, captured.UserID(), "target id must come from the path")
+	assert.Equal(t, "nueva-clave-segura", captured.NewPassword())
+	assert.NotContains(t, w.Body.String(), "password_hash", "the response must never echo any password material")
+}
+
+func TestUserSetPassword_InvalidID(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerSetPassword(&stubUserPasswordSetter{fn: func(context.Context, useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+		t.Fatal("use case should not be called")
+		return useruc.SetPasswordOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/users/abc/password", `{"new_password":"nueva-clave-segura"}`)
+	c.Params = gin.Params{{Key: "user_id", Value: "abc"}}
+	h.SetPassword(c)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"field":"id"`)
+}
+
+func TestUserSetPassword_MissingNewPassword(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerSetPassword(&stubUserPasswordSetter{fn: func(context.Context, useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+		t.Fatal("use case should not be called")
+		return useruc.SetPasswordOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/users/9/password", `{}`)
+	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
+	h.SetPassword(c)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"error":"invalid_request"`)
+}
+
+func TestUserSetPassword_ShortPassword(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerSetPassword(&stubUserPasswordSetter{fn: func(context.Context, useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+		t.Fatal("use case should not be called: the handler's input factory rejects a <8 char password first")
+		return useruc.SetPasswordOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/users/9/password", `{"new_password":"corta"}`)
+	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
+	h.SetPassword(c)
+
+	// 400 with field new_password: NewSetPasswordInput's own
+	// validation, mapped by writeError — no use case roundtrip.
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"field":"new_password"`)
+}
+
+func TestUserSetPassword_NotFound(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerSetPassword(&stubUserPasswordSetter{fn: func(context.Context, useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+		return useruc.SetPasswordOutput{}, useruc.ErrNotFound
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/users/999/password", `{"new_password":"nueva-clave-segura"}`)
+	c.Params = gin.Params{{Key: "user_id", Value: "999"}}
+	h.SetPassword(c)
+
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Contains(t, w.Body.String(), `"error":"not_found"`)
+}
+
+func TestUserSetPassword_SamePassword(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerSetPassword(&stubUserPasswordSetter{fn: func(context.Context, useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+		return useruc.SetPasswordOutput{}, useruc.ErrSamePassword
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/users/9/password", `{"new_password":"igual-a-la-actual"}`)
+	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
+	h.SetPassword(c)
+
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Contains(t, w.Body.String(), `"error":"same_password"`)
+}
+
+func TestUserSetPassword_InternalError(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerSetPassword(&stubUserPasswordSetter{fn: func(context.Context, useruc.SetPasswordInput) (useruc.SetPasswordOutput, error) {
+		return useruc.SetPasswordOutput{}, errors.New("db down")
+	}})
+	c, w := setupCtx(http.MethodPatch, "/api/v1/users/9/password", `{"new_password":"nueva-clave-segura"}`)
+	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
+	h.SetPassword(c)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// ---------------------------------------------------------------------------
 // Deactivate
 // ---------------------------------------------------------------------------
 
@@ -752,6 +949,65 @@ func TestUserActivate_InternalError(t *testing.T) {
 	c, w := setupCtx(http.MethodPost, "/api/v1/users/9/activate", "")
 	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
 	h.Activate(c)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// ---------------------------------------------------------------------------
+// Delete
+// ---------------------------------------------------------------------------
+
+func TestUserDelete_Success(t *testing.T) {
+	t.Parallel()
+	var captured useruc.DeleteUserInput
+	h := newTestUserHandlerDelete(&stubUserDeleter{fn: func(_ context.Context, in useruc.DeleteUserInput) (useruc.DeleteUserOutput, error) {
+		captured = in
+		return useruc.DeleteUserOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodDelete, "/api/v1/users/9", "")
+	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
+	h.Delete(c)
+
+	assert.Equal(t, http.StatusNoContent, w.Code)
+	assert.Empty(t, w.Body.String(), "204 carries no body, mirroring DELETE /dogs/:id")
+	assert.Equal(t, 9, captured.ID())
+}
+
+func TestUserDelete_InvalidID(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerDelete(&stubUserDeleter{fn: func(context.Context, useruc.DeleteUserInput) (useruc.DeleteUserOutput, error) {
+		t.Fatal("use case should not be called")
+		return useruc.DeleteUserOutput{}, nil
+	}})
+	c, w := setupCtx(http.MethodDelete, "/api/v1/users/abc", "")
+	c.Params = gin.Params{{Key: "user_id", Value: "abc"}}
+	h.Delete(c)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"field":"id"`)
+}
+
+func TestUserDelete_NotFound(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerDelete(&stubUserDeleter{fn: func(context.Context, useruc.DeleteUserInput) (useruc.DeleteUserOutput, error) {
+		return useruc.DeleteUserOutput{}, useruc.ErrNotFound
+	}})
+	c, w := setupCtx(http.MethodDelete, "/api/v1/users/999", "")
+	c.Params = gin.Params{{Key: "user_id", Value: "999"}}
+	h.Delete(c)
+
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Contains(t, w.Body.String(), `"error":"not_found"`)
+}
+
+func TestUserDelete_InternalError(t *testing.T) {
+	t.Parallel()
+	h := newTestUserHandlerDelete(&stubUserDeleter{fn: func(context.Context, useruc.DeleteUserInput) (useruc.DeleteUserOutput, error) {
+		return useruc.DeleteUserOutput{}, errors.New("db down")
+	}})
+	c, w := setupCtx(http.MethodDelete, "/api/v1/users/9", "")
+	c.Params = gin.Params{{Key: "user_id", Value: "9"}}
+	h.Delete(c)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }

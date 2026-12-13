@@ -295,11 +295,16 @@ func newRouter(ctx context.Context, db *sql.DB, cfg Config) (*gin.Engine, func()
 
 	getUserUC := useruc.NewGetUserUseCase(userRepo)
 	listUsersUC := useruc.NewListUsersUseCase(userRepo)
+	listByActiveUserUC := useruc.NewListByIsActiveUseCase(userRepo)
 	updateUserUC := useruc.NewUpdateUserUseCase(userRepo)
+	// BcryptHasher implements both Hash and Verify, so one instance
+	// fills the two roles (same double-duty as changePasswordUC).
+	setPasswordUC := useruc.NewSetPasswordUseCase(userRepo, crypto.NewDefaultBcryptHasher(), crypto.NewDefaultBcryptHasher())
 	deactivateUserUC := useruc.NewDeactivateUserUseCase(userRepo)
 	activateUserUC := useruc.NewActivateUserUseCase(userRepo)
+	deleteUserUC := useruc.NewDeleteUserUseCase(userRepo)
 	listUserEmailsUC := useruc.NewListUserEmailsUseCase(userRepo)
-	userH := handler.NewUserHandler(getUserUC, listUsersUC, updateUserUC, deactivateUserUC, activateUserUC, listUserEmailsUC)
+	userH := handler.NewUserHandler(getUserUC, listUsersUC, listByActiveUserUC, updateUserUC, setPasswordUC, deactivateUserUC, activateUserUC, deleteUserUC, listUserEmailsUC)
 
 	invRepo := postgres.NewInvitationRepository(db)
 	createInvUC := invitationuc.NewCreateInvitationUseCase(invRepo)
@@ -406,9 +411,15 @@ func newRouter(ctx context.Context, db *sql.DB, cfg Config) (*gin.Engine, func()
 			admin.POST("/reservations/:id/cancel", reservationH.CancelAdmin)
 			admin.POST("/reservations/:id/forgive", reservationH.Forgive)
 			admin.GET("/users", userH.List)
+			// Same static-vs-param split as the dogs routes
+			// (/dogs/:id next to /dogs/is_active/:value): gin routes
+			// the static segment first, so both can coexist.
+			admin.GET("/users/is_active/:value", userH.ListByIsActive)
 			admin.PATCH("/users/:user_id", userH.Update)
+			admin.PATCH("/users/:user_id/password", userH.SetPassword)
 			admin.POST("/users/:user_id/deactivate", userH.Deactivate)
 			admin.POST("/users/:user_id/activate", userH.Activate)
+			admin.DELETE("/users/:user_id", userH.Delete)
 			admin.GET("/users/emails", userH.ListEmails)
 
 			admin.POST("/invitations", invH.Create)

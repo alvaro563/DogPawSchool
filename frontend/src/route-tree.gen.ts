@@ -19,7 +19,6 @@ import { Route as AuthenticatedAdminCancelledLateReservationsRouteImport } from 
 import { Route as AuthenticatedAdminPassesRouteImport } from './routes/_authenticated/admin/passes'
 import { Route as AuthenticatedAdminReservationsRouteImport } from './routes/_authenticated/admin/reservations'
 import { Route as AuthenticatedAdminReservationsAttendanceRouteImport } from './routes/_authenticated/admin/reservations-attendance'
-import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin/users'
 import { Route as AuthenticatedAdminActivitiesIndexRouteImport } from './routes/_authenticated/admin/activities/index'
 import { Route as AuthenticatedAdminActivitiesIdRouteImport } from './routes/_authenticated/admin/activities/$id'
 import { Route as AuthenticatedAdminActivitiesCompletedRouteImport } from './routes/_authenticated/admin/activities/completed'
@@ -29,6 +28,8 @@ import { Route as AuthenticatedAdminPendingReservationsIndexRouteImport } from '
 import { Route as AuthenticatedAdminReservationsCancelledLateRouteImport } from './routes/_authenticated/admin/reservations/cancelled-late'
 import { Route as AuthenticatedAdminTodayClassesIndexRouteImport } from './routes/_authenticated/admin/today-classes/index'
 import { Route as AuthenticatedAdminTodayClassesIdRouteImport } from './routes/_authenticated/admin/today-classes/$id'
+import { Route as AuthenticatedAdminUsersIndexRouteImport } from './routes/_authenticated/admin/users/index'
+import { Route as AuthenticatedAdminUsersInactiveRouteImport } from './routes/_authenticated/admin/users/inactive'
 
 const AuthenticatedActiveDogsLazyRouteImport = createFileRoute(
   '/_authenticated/active-dogs',
@@ -166,11 +167,6 @@ const AuthenticatedAdminReservationsAttendanceRoute =
     path: '/reservations-attendance',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
-const AuthenticatedAdminUsersRoute = AuthenticatedAdminUsersRouteImport.update({
-  id: '/users',
-  path: '/users',
-  getParentRoute: () => AuthenticatedAdminRoute,
-} as any)
 const AuthenticatedDogDetailIdLazyRoute =
   AuthenticatedDogDetailIdLazyRouteImport.update({
     id: '/dog-detail/$id',
@@ -233,6 +229,18 @@ const AuthenticatedAdminTodayClassesIdRoute =
     path: '/today-classes/$id',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedAdminUsersIndexRoute =
+  AuthenticatedAdminUsersIndexRouteImport.update({
+    id: '/users/',
+    path: '/users/',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminUsersInactiveRoute =
+  AuthenticatedAdminUsersInactiveRouteImport.update({
+    id: '/users/inactive',
+    path: '/users/inactive',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -250,7 +258,6 @@ export interface FileRoutesByFullPath {
   '/admin/passes': typeof AuthenticatedAdminPassesRoute
   '/admin/reservations': typeof AuthenticatedAdminReservationsRouteWithChildren
   '/admin/reservations-attendance': typeof AuthenticatedAdminReservationsAttendanceRoute
-  '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/dog-detail/$id': typeof AuthenticatedDogDetailIdLazyRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/admin/activities/$id': typeof AuthenticatedAdminActivitiesIdRoute
@@ -258,10 +265,12 @@ export interface FileRoutesByFullPath {
   '/admin/dogs/inactive': typeof AuthenticatedAdminDogsInactiveRoute
   '/admin/reservations/cancelled-late': typeof AuthenticatedAdminReservationsCancelledLateRoute
   '/admin/today-classes/$id': typeof AuthenticatedAdminTodayClassesIdRoute
+  '/admin/users/inactive': typeof AuthenticatedAdminUsersInactiveRoute
   '/admin/activities/': typeof AuthenticatedAdminActivitiesIndexRoute
   '/admin/dogs/': typeof AuthenticatedAdminDogsIndexRoute
   '/admin/pending-reservations/': typeof AuthenticatedAdminPendingReservationsIndexRoute
   '/admin/today-classes/': typeof AuthenticatedAdminTodayClassesIndexRoute
+  '/admin/users/': typeof AuthenticatedAdminUsersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -278,7 +287,6 @@ export interface FileRoutesByTo {
   '/admin/passes': typeof AuthenticatedAdminPassesRoute
   '/admin/reservations': typeof AuthenticatedAdminReservationsRouteWithChildren
   '/admin/reservations-attendance': typeof AuthenticatedAdminReservationsAttendanceRoute
-  '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/dog-detail/$id': typeof AuthenticatedDogDetailIdLazyRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/admin/activities/$id': typeof AuthenticatedAdminActivitiesIdRoute
@@ -286,10 +294,12 @@ export interface FileRoutesByTo {
   '/admin/dogs/inactive': typeof AuthenticatedAdminDogsInactiveRoute
   '/admin/reservations/cancelled-late': typeof AuthenticatedAdminReservationsCancelledLateRoute
   '/admin/today-classes/$id': typeof AuthenticatedAdminTodayClassesIdRoute
+  '/admin/users/inactive': typeof AuthenticatedAdminUsersInactiveRoute
   '/admin/activities': typeof AuthenticatedAdminActivitiesIndexRoute
   '/admin/dogs': typeof AuthenticatedAdminDogsIndexRoute
   '/admin/pending-reservations': typeof AuthenticatedAdminPendingReservationsIndexRoute
   '/admin/today-classes': typeof AuthenticatedAdminTodayClassesIndexRoute
+  '/admin/users': typeof AuthenticatedAdminUsersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -309,7 +319,6 @@ export interface FileRoutesById {
   '/_authenticated/admin/passes': typeof AuthenticatedAdminPassesRoute
   '/_authenticated/admin/reservations': typeof AuthenticatedAdminReservationsRouteWithChildren
   '/_authenticated/admin/reservations-attendance': typeof AuthenticatedAdminReservationsAttendanceRoute
-  '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
   '/_authenticated/dog-detail/$id': typeof AuthenticatedDogDetailIdLazyRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/admin/activities/$id': typeof AuthenticatedAdminActivitiesIdRoute
@@ -317,10 +326,12 @@ export interface FileRoutesById {
   '/_authenticated/admin/dogs/inactive': typeof AuthenticatedAdminDogsInactiveRoute
   '/_authenticated/admin/reservations/cancelled-late': typeof AuthenticatedAdminReservationsCancelledLateRoute
   '/_authenticated/admin/today-classes/$id': typeof AuthenticatedAdminTodayClassesIdRoute
+  '/_authenticated/admin/users/inactive': typeof AuthenticatedAdminUsersInactiveRoute
   '/_authenticated/admin/activities/': typeof AuthenticatedAdminActivitiesIndexRoute
   '/_authenticated/admin/dogs/': typeof AuthenticatedAdminDogsIndexRoute
   '/_authenticated/admin/pending-reservations/': typeof AuthenticatedAdminPendingReservationsIndexRoute
   '/_authenticated/admin/today-classes/': typeof AuthenticatedAdminTodayClassesIndexRoute
+  '/_authenticated/admin/users/': typeof AuthenticatedAdminUsersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -340,7 +351,6 @@ export interface FileRouteTypes {
     | '/admin/passes'
     | '/admin/reservations'
     | '/admin/reservations-attendance'
-    | '/admin/users'
     | '/dog-detail/$id'
     | '/admin/'
     | '/admin/activities/$id'
@@ -348,10 +358,12 @@ export interface FileRouteTypes {
     | '/admin/dogs/inactive'
     | '/admin/reservations/cancelled-late'
     | '/admin/today-classes/$id'
+    | '/admin/users/inactive'
     | '/admin/activities/'
     | '/admin/dogs/'
     | '/admin/pending-reservations/'
     | '/admin/today-classes/'
+    | '/admin/users/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -368,7 +380,6 @@ export interface FileRouteTypes {
     | '/admin/passes'
     | '/admin/reservations'
     | '/admin/reservations-attendance'
-    | '/admin/users'
     | '/dog-detail/$id'
     | '/admin'
     | '/admin/activities/$id'
@@ -376,10 +387,12 @@ export interface FileRouteTypes {
     | '/admin/dogs/inactive'
     | '/admin/reservations/cancelled-late'
     | '/admin/today-classes/$id'
+    | '/admin/users/inactive'
     | '/admin/activities'
     | '/admin/dogs'
     | '/admin/pending-reservations'
     | '/admin/today-classes'
+    | '/admin/users'
   id:
     | '__root__'
     | '/'
@@ -398,7 +411,6 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/passes'
     | '/_authenticated/admin/reservations'
     | '/_authenticated/admin/reservations-attendance'
-    | '/_authenticated/admin/users'
     | '/_authenticated/dog-detail/$id'
     | '/_authenticated/admin/'
     | '/_authenticated/admin/activities/$id'
@@ -406,10 +418,12 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/dogs/inactive'
     | '/_authenticated/admin/reservations/cancelled-late'
     | '/_authenticated/admin/today-classes/$id'
+    | '/_authenticated/admin/users/inactive'
     | '/_authenticated/admin/activities/'
     | '/_authenticated/admin/dogs/'
     | '/_authenticated/admin/pending-reservations/'
     | '/_authenticated/admin/today-classes/'
+    | '/_authenticated/admin/users/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -540,13 +554,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminReservationsAttendanceRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
-    '/_authenticated/admin/users': {
-      id: '/_authenticated/admin/users'
-      path: '/users'
-      fullPath: '/admin/users'
-      preLoaderRoute: typeof AuthenticatedAdminUsersRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
     '/_authenticated/dog-detail/$id': {
       id: '/_authenticated/dog-detail/$id'
       path: '/dog-detail/$id'
@@ -617,6 +624,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminTodayClassesIdRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/admin/users/': {
+      id: '/_authenticated/admin/users/'
+      path: '/users'
+      fullPath: '/admin/users/'
+      preLoaderRoute: typeof AuthenticatedAdminUsersIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/users/inactive': {
+      id: '/_authenticated/admin/users/inactive'
+      path: '/users/inactive'
+      fullPath: '/admin/users/inactive'
+      preLoaderRoute: typeof AuthenticatedAdminUsersInactiveRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
   }
 }
 
@@ -640,16 +661,17 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminPassesRoute: typeof AuthenticatedAdminPassesRoute
   AuthenticatedAdminReservationsRoute: typeof AuthenticatedAdminReservationsRouteWithChildren
   AuthenticatedAdminReservationsAttendanceRoute: typeof AuthenticatedAdminReservationsAttendanceRoute
-  AuthenticatedAdminUsersRoute: typeof AuthenticatedAdminUsersRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
   AuthenticatedAdminActivitiesIdRoute: typeof AuthenticatedAdminActivitiesIdRoute
   AuthenticatedAdminActivitiesCompletedRoute: typeof AuthenticatedAdminActivitiesCompletedRoute
   AuthenticatedAdminDogsInactiveRoute: typeof AuthenticatedAdminDogsInactiveRoute
   AuthenticatedAdminTodayClassesIdRoute: typeof AuthenticatedAdminTodayClassesIdRoute
+  AuthenticatedAdminUsersInactiveRoute: typeof AuthenticatedAdminUsersInactiveRoute
   AuthenticatedAdminActivitiesIndexRoute: typeof AuthenticatedAdminActivitiesIndexRoute
   AuthenticatedAdminDogsIndexRoute: typeof AuthenticatedAdminDogsIndexRoute
   AuthenticatedAdminPendingReservationsIndexRoute: typeof AuthenticatedAdminPendingReservationsIndexRoute
   AuthenticatedAdminTodayClassesIndexRoute: typeof AuthenticatedAdminTodayClassesIndexRoute
+  AuthenticatedAdminUsersIndexRoute: typeof AuthenticatedAdminUsersIndexRoute
 }
 
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
@@ -660,13 +682,13 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
     AuthenticatedAdminReservationsRouteWithChildren,
   AuthenticatedAdminReservationsAttendanceRoute:
     AuthenticatedAdminReservationsAttendanceRoute,
-  AuthenticatedAdminUsersRoute: AuthenticatedAdminUsersRoute,
   AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,
   AuthenticatedAdminActivitiesIdRoute: AuthenticatedAdminActivitiesIdRoute,
   AuthenticatedAdminActivitiesCompletedRoute:
     AuthenticatedAdminActivitiesCompletedRoute,
   AuthenticatedAdminDogsInactiveRoute: AuthenticatedAdminDogsInactiveRoute,
   AuthenticatedAdminTodayClassesIdRoute: AuthenticatedAdminTodayClassesIdRoute,
+  AuthenticatedAdminUsersInactiveRoute: AuthenticatedAdminUsersInactiveRoute,
   AuthenticatedAdminActivitiesIndexRoute:
     AuthenticatedAdminActivitiesIndexRoute,
   AuthenticatedAdminDogsIndexRoute: AuthenticatedAdminDogsIndexRoute,
@@ -674,6 +696,7 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
     AuthenticatedAdminPendingReservationsIndexRoute,
   AuthenticatedAdminTodayClassesIndexRoute:
     AuthenticatedAdminTodayClassesIndexRoute,
+  AuthenticatedAdminUsersIndexRoute: AuthenticatedAdminUsersIndexRoute,
 }
 
 const AuthenticatedAdminRouteWithChildren =

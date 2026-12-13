@@ -1025,6 +1025,20 @@ definitions:
         example: true
         type: boolean
     type: object
+  handler.setPasswordRequest:
+    properties:
+      new_password:
+        example: nueva-clave-segura
+        type: string
+    required:
+    - new_password
+    type: object
+  handler.setPasswordResponse:
+    properties:
+      id:
+        example: 1
+        type: integer
+    type: object
   handler.setPhotoRequest:
     properties:
       photo_url:
@@ -3254,6 +3268,41 @@ paths:
       tags:
       - users
   /api/v1/users/{user_id}:
+    delete:
+      description: 'Removes a user by id, together with their dependent rows: the
+        database''s ON DELETE CASCADE foreign keys drop the user''s dogs, passes and
+        created invitations, and each dog''s reservations and dog_incompatibilities
+        cascade from the dog delete. This is the destructive off-boarding alternative
+        to POST /users/{user_id}/deactivate, which only flips is_active and preserves
+        the data. Returns 404 if the user does not exist.'
+      parameters:
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Invalid id
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a user (hard delete)
+      tags:
+      - users
     get:
       description: Returns the public profile of a user. The password hash is never
         included in the response.
@@ -3479,6 +3528,58 @@ paths:
       summary: Register a new pass (bono) for a user
       tags:
       - passes
+  /api/v1/users/{user_id}/password:
+    patch:
+      consumes:
+      - application/json
+      description: Lets an ADMIN set a brand-new password for any user, identified
+        by path id, without knowing the current one (identity is proven by the session,
+        not by the secret). The new password must be 8-72 characters and different
+        from the current one. On success the target user's token_version is bumped,
+        so every outstanding session of that user is invalidated on its next request;
+        the admin's own session is untouched. Intended for the admin panel's Users
+        screen.
+      parameters:
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: integer
+      - description: New password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.setPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Password replaced
+          schema:
+            $ref: '#/definitions/handler.setPasswordResponse'
+        "400":
+          description: Invalid id, invalid request body, or validation error (new_password
+            shorter than 8 or longer than 72 characters)
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "409":
+          description: New password matches the current one
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Replace a user's password (admin)
+      tags:
+      - users
   /api/v1/users/{user_id}/reservations:
     get:
       description: |-
@@ -3929,6 +4030,46 @@ paths:
       security:
       - BearerAuth: []
       summary: List all user emails (admin view)
+      tags:
+      - users
+  /api/v1/users/is_active/{value}:
+    get:
+      description: Returns a paginated list of users whose is_active matches :value
+        (true or false). Mirrors /dogs/is_active/:value; backs the admin panel's split
+        between the active Users screen and the inactive users screen. Limit defaults
+        to 50 and is capped at 100. Offset defaults to 0.
+      parameters:
+      - description: 'Boolean value: true or false'
+        in: path
+        name: value
+        required: true
+        type: string
+      - description: Maximum number of users to return (default 50, max 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Number of users to skip for pagination (default 0)
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.listUsersResponse'
+        "400":
+          description: Invalid boolean value
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: List users filtered by is_active (admin view)
       tags:
       - users
   /api/v1/users/me:

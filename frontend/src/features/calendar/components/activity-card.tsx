@@ -2,6 +2,10 @@ import { MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Activity } from '@/domain/entities/activity';
 import { formatActivityTime } from '@/features/calendar/hooks/use-calendar';
+import {
+  TYPE_BORDER_COLORS,
+  DEFAULT_TYPE_BORDER,
+} from '@/features/calendar/utils/activity-type-colors';
 
 interface ActivityCardProps {
   activity: Activity;
@@ -23,13 +27,16 @@ export function ActivityCard({
   const isFull = activity.available_spots <= 0 && !isBooked;
   const isPast = activity.closed;
 
-  const borderColor = isFull
-    ? 'border-l-[3px] border-l-red-500 dark:border-l-red-400'
-    : isBooked
-      ? 'border-l-[3px] border-l-sky-500 bg-sky-50 dark:bg-sky-950/30'
-      : isPending
-        ? 'border-l-[3px] border-l-amber-500 bg-amber-50 dark:bg-amber-950/30'
-        : 'border-l-[3px] border-l-primary/40';
+  // Border lane: the activity TYPE, always — never the reservation.
+  // See utils/activity-type-colors.ts for the three-lane semantics.
+  const typeBorder = TYPE_BORDER_COLORS[activity.activity_type] ?? DEFAULT_TYPE_BORDER;
+
+  // Background lane: the user's reservation state only.
+  const statusBg = isBooked
+    ? 'bg-sky-50 dark:bg-sky-950/30'
+    : isPending
+      ? 'bg-amber-50 dark:bg-amber-950/30'
+      : '';
 
   if (compact) {
     const densityClasses = {
@@ -56,7 +63,8 @@ export function ActivityCard({
         className={cn(
           'w-full min-h-0 text-left transition-colors hover:bg-muted',
           densityClasses.wrapper,
-          borderColor,
+          typeBorder,
+          statusBg,
           (isFull || isPast) && 'opacity-50',
         )}
         title={`${activity.name} · ${formatActivityTime(activity.date, activity.duration_in_hours)}`}
@@ -74,7 +82,8 @@ export function ActivityCard({
       onClick={() => onClick(activity)}
       className={cn(
         'flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left text-xs transition-colors hover:brightness-95',
-        borderColor,
+        typeBorder,
+        statusBg,
         (isFull || isPast) && 'opacity-50',
       )}
     >

@@ -44,6 +44,11 @@ const adminNavItems: NavItem[] = [
   { to: '/admin/passes', label: 'Bonos', icon: CreditCard },
   { to: '/admin/reservations', label: 'Reservas', icon: ClipboardList },
   { to: '/admin/reservations-attendance', label: 'Asistencia', icon: ClipboardCheck },
+  // Self-service profile: same entry the regular user menu has. The
+  // page is role-agnostic (data via GET /users/{id} with ownership,
+  // edits via PATCH /users/me), so admins get their own data, the
+  // ADMIN role chip and the password change for free.
+  { to: '/profile', label: 'Perfil', icon: User },
 ];
 
 interface SidebarProps {

@@ -105,6 +105,30 @@ func TestUserRepository_Update(t *testing.T) {
 	assert.Equal(t, "alice.new@test.com", got.Email())
 }
 
+func TestUserRepository_ListByIsActive(t *testing.T) {
+	db := newTestDB(t)
+	t.Cleanup(func() { cleanTables(t, db) })
+
+	repo := NewUserRepository(db)
+	// One active, one inactive.
+	active := insertBaseUser(t, db)
+	inactive, err := domain.NewUser(0, "Inactive User", "inactive@test.com", repeatedString("z", 60), domain.RoleRegular)
+	require.NoError(t, err)
+	inactive.Deactivate()
+	_, err = repo.Create(context.Background(), inactive)
+	require.NoError(t, err)
+
+	actives, err := repo.ListByIsActive(context.Background(), true, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, actives, 1)
+	assert.Equal(t, active.Email(), actives[0].Email())
+
+	inactives, err := repo.ListByIsActive(context.Background(), false, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, inactives, 1)
+	assert.Equal(t, "inactive@test.com", inactives[0].Email())
+}
+
 func TestUserRepository_Delete(t *testing.T) {
 	db := newTestDB(t)
 	t.Cleanup(func() { cleanTables(t, db) })

@@ -175,11 +175,14 @@ func (m *mockUserRepository) Create(_ context.Context, _ *domain.User) (int, err
 	return 0, nil
 }
 func (m *mockUserRepository) Update(_ context.Context, _ *domain.User) error { return nil }
-func (m *mockUserRepository) Delete(_ context.Context, _ int) error         { return nil }
+func (m *mockUserRepository) Delete(_ context.Context, _ int) error          { return nil }
 func (m *mockUserRepository) ListAll(_ context.Context) ([]*domain.User, error) {
 	return nil, nil
 }
 func (m *mockUserRepository) ListAllPaged(_ context.Context, _, _ int) ([]*domain.User, error) {
+	return nil, nil
+}
+func (m *mockUserRepository) ListByIsActive(_ context.Context, _ bool, _, _ int) ([]*domain.User, error) {
 	return nil, nil
 }
 func (m *mockUserRepository) ListAllEmails(_ context.Context) ([]string, error) {
